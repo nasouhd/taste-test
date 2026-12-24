@@ -9,6 +9,8 @@
   let endAt = 0, chalEndAt = 0;
   let draft = { seq: null, text: "", focus: false };
 
+  const music = (t) => window.SFX && window.SFX.music && window.SFX.music(t);
+  let lastBuzzer = 0, buzzedSeq = null;
   const sfx = (name, arg) => window.SFX && window.SFX.play(name, arg);
   // ---------- utils ----------
   function load() { try { return JSON.parse(sessionStorage.getItem("nt-creds")); } catch { return null; } }
@@ -92,6 +94,7 @@
   function markTurn() {
     const mine = !!state && state.phase === "turn" && state.cur === state.you;
     document.body.classList.toggle("my-turn", mine);
+    music(!state ? null : state.phase === "turn" ? "think" : "party");
     document.title = mine ? "⏰ Your turn! · NasouTap" : "NasouTap";
   }
 
@@ -103,12 +106,14 @@
       if (v.cur === v.you) setTimeout(() => { sfx("ding"); turnFlash(); }, 500);
       return;
     }
+    const justBuzzed = performance.now() - lastBuzzer < 2000;
     if ((v.phase === "roundover" || v.phase === "over") && prev.phase === "turn") {
-      sfx("buzz"); setTimeout(() => sfx("win"), 500); return;
+      if (!justBuzzed) sfx("buzz");
+      setTimeout(() => sfx("win"), justBuzzed ? 1100 : 500); return;
     }
     if (v.phase !== "turn") return;
     const knocked = prev.alive && v.alive.length < prev.alive.length;
-    if (knocked) sfx("buzz");
+    if (knocked && !justBuzzed) sfx("buzz");
     if (prev.alive && v.alive.length > prev.alive.length) sfx("great");
     if (v.turnSeq !== prev.turnSeq) {
       if (v.cur === v.you) setTimeout(() => { sfx("ding"); turnFlash(); }, knocked ? 450 : 0);
@@ -128,6 +133,7 @@
   function renderHome() {
     stopTick();
     document.body.classList.remove("my-turn");
+    music(null);
     const urlCode = new URLSearchParams(location.search).get("room") || "";
     const last = lastRoom();
     app.innerHTML = `
@@ -411,7 +417,9 @@
       const secs = app.querySelector("#secs"), bar = app.querySelector("#bar");
       if (secs) { secs.textContent = Math.ceil(left); secs.classList.toggle("low", left <= 3); }
       const whole = Math.ceil(left);
-      if (whole !== lastSec && whole > 0 && whole <= 3) sfx(state.cur === state.you ? "tickHigh" : "tick");
+      // The clock ticks out loud every second, sharper in the last 3, then a loud buzzer.
+      if (whole !== lastSec && whole > 0) sfx(whole <= 3 ? "tickHigh" : "clock");
+      if (whole === 0 && buzzedSeq !== state.turnSeq) { buzzedSeq = state.turnSeq; lastBuzzer = performance.now(); sfx("buzzer"); }
       lastSec = whole;
       if (bar) { bar.setAttribute("stroke-dashoffset", String(289 * (1 - left / total))); bar.classList.toggle("low", left <= 3); }
       const chal = app.querySelector("#chal"), cb = app.querySelector("#challenge");

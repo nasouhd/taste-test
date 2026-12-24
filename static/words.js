@@ -13,6 +13,8 @@
   let selWord = null;            // results: word whose path is highlighted
   let freshWord = null;
 
+  const music = (t) => window.SFX && window.SFX.music && window.SFX.music(t);
+  let lastBuzzer = 0;
   const sfx = (name, arg) => window.SFX && window.SFX.play(name, arg);
   // ---------- utils ----------
   function load() { try { return JSON.parse(sessionStorage.getItem("lh-creds")); } catch { return null; } }
@@ -98,7 +100,11 @@
     if (state) {
       if (v.players.length > state.players.length) sfx("join");
       if (prevPhase !== v.phase && v.phase === "play") sfx("go");
-      if (prevPhase === "play" && v.phase === "results") { sfx("buzz"); setTimeout(() => sfx("win"), 600); }
+      if (prevPhase === "play" && v.phase === "results") {
+        const justBuzzed = performance.now() - lastBuzzer < 2500;
+        if (!justBuzzed) sfx("buzzer");
+        setTimeout(() => sfx("win"), 1200);
+      }
     }
     state = v;
     if (v.remaining != null) endAt = performance.now() + v.remaining * 1000;
@@ -109,6 +115,7 @@
   // ---------- screens ----------
   function render() {
     if (!state) return renderHome();
+    music(state.phase === "play" ? "hunt" : "party");
     if (state.phase === "play") return renderPlay();
     playKey = null;
     stopTick();
@@ -118,6 +125,7 @@
 
   function renderHome() {
     playKey = null; stopTick();
+    music(null);
     const urlCode = new URLSearchParams(location.search).get("room") || "";
     const last = lastRoom();
     app.innerHTML = `
@@ -410,7 +418,7 @@
       el.classList.toggle("low", left <= 10);
       if (left !== lastSec && left > 0 && left <= 10) sfx(left <= 3 ? "tickHigh" : "tick");
       lastSec = left;
-      if (left === 0 && !askedEnd) { askedEnd = true; poll(); }   // fetch results right away
+      if (left === 0 && !askedEnd) { askedEnd = true; lastBuzzer = performance.now(); sfx("buzzer"); poll(); }   // fetch results right away
     };
     tick();
     tickTimer = setInterval(tick, 250);

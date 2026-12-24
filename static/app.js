@@ -9,6 +9,7 @@
   // Local, per-turn UI state
   let ui = { key: null, selected: null, order: [] };
 
+  const music = (t) => window.SFX && window.SFX.music && window.SFX.music(t);
   const sfx = (name, arg) => window.SFX && window.SFX.play(name, arg);
   // ---------- utils ----------
   function load() { try { return JSON.parse(sessionStorage.getItem("tt-creds")); } catch { return null; } }
@@ -99,12 +100,14 @@
   // ---------- screens ----------
   function render() {
     if (!state) return renderHome();
+    music("party");
     if (state.phase === "lobby") return renderLobby();
     if (state.phase === "over") return renderOver();
     renderGame();
   }
 
   function renderHome() {
+    music(null);
     const urlCode = new URLSearchParams(location.search).get("room") || "";
     const last = lastRoom();
     app.innerHTML = `
