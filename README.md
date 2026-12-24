@@ -39,3 +39,9 @@ Everyone gets the same 4×4 or 5×5 board of letters. Drag across touching lette
 - **Points** – 3–4 letters: 1, 5: 2, 6: 3, 7: 5, 8+: 11. The 5×5 board needs 4+ letter words.
 - **Dictionary** – `words.txt` is the public-domain ENABLE word list (3–16 letters, about 170,000 words).
 - Works solo or with up to 12 players. Players can join or rejoin between rounds.
+
+## NasouTap (category game)
+A third game on the same server, at `/tap` (linked from the NasouNu home screen).
+Each round has a category and a wheel of 20 letters. On your turn, name something in the category that starts with an open letter before your timer (5, 10 or 15 seconds) runs out. That letter is then locked. Run out of time and you're out. Other players have 6 seconds to challenge an answer that doesn't fit: if most of them do, it's struck, its letter reopens, and whoever said it is out. Last player standing wins the round, and the first to 1, 3 or 5 round wins takes the game.
+
+Edit `CATEGORIES` in `tap.py` to add your own categories.

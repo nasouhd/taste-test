@@ -124,6 +124,10 @@
           <span style="font-size:34px">🔤</span>
           <span><b class="display" style="font-size:18px">Nasouggle</b><br><span class="muted" style="font-weight:700">Our word game: chain touching letters to find words before time runs out.</span></span>
           <span class="spacer"></span><b style="color:var(--good)">Play →</b></a>
+        <a class="panel row" href="/tap" style="text-decoration:none;color:inherit;flex-wrap:nowrap">
+          <span style="font-size:34px">⏱️</span>
+          <span><b class="display" style="font-size:18px">NasouTap</b><br><span class="muted" style="font-weight:700">Name something in the category for an open letter before your timer runs out.</span></span>
+          <span class="spacer"></span><b style="color:var(--warn)">Play →</b></a>
       </div></div>`;
     const nm = app.querySelector("#nm");
     nm.value = localStorage.getItem("tt-name") || "";
