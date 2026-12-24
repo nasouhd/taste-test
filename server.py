@@ -17,7 +17,9 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from cards import DELUXE, STANDARD
+from cards import DELUXE, SCENARIOS, STANDARD
+
+DIRECTIONS = ("favorite", "least", "alternate", "random", "scenario", "mix")
 
 PORT = int(os.environ.get("PORT", "8000"))
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -27,6 +29,8 @@ MAX_PLAYERS = {"standard": 8, "deluxe": 8}
 OFFLINE_AFTER = 10       # seconds without a poll before a player counts as offline
 HOST_HANDOFF_AFTER = 20  # seconds the host may be offline before hosting moves on
 ROOM_TTL = 60 * 60       # drop rooms idle for an hour
+BOT_NAMES = ["Robo Rami", "Botty", "Chip", "Pixel", "Byte", "Sparky", "Widget", "Gizmo"]
+BOT_RANK_STEP = 1.3      # seconds between each card a bot Chooser places
 
 LOCK = threading.RLock()
 ROOMS = {}
@@ -59,8 +63,10 @@ class Room:
         self.players = []          # list of dicts, join order
         self.host_id = None
         self.settings = {"mode": "standard", "cycles": 1, "direction": "favorite", "pass": True,
-                         "cats": ["random", "random"]}
+                         "cats": ["random", "random"], "live": True}
         self.history = []          # finished games, for the running leaderboard
+        self.recent_cards = set()  # card texts dealt last game: dealt last next time
+        self.recent_qs = set()     # scenario prompts used last game
         self.phase = "lobby"       # lobby | submit | rank | reveal | over
         self.game = None
         self.version = 0
@@ -83,16 +89,40 @@ class Room:
         return p
 
     def online(self, p):
-        return time.time() - p["seen"] < OFFLINE_AFTER
+        return p.get("bot") or time.time() - p["seen"] < OFFLINE_AFTER
+
+    def humans_online(self):
+        return [p for p in self.players if not p.get("bot") and self.online(p)]
+
+    def add_bot(self):
+        if self.phase != "lobby":
+            raise GameError("Add bots in the lobby.")
+        if len(self.players) >= MAX_PLAYERS["standard"]:
+            raise GameError("Room is full.")
+        taken = {p["name"].lower() for p in self.players}
+        name = next((n for n in BOT_NAMES if n.lower() not in taken), None)
+        if not name:
+            raise GameError("That's enough bots!")
+        self.players.append({"id": secrets.token_hex(4), "token": secrets.token_hex(16), "name": name,
+                             "score": 0, "seen": time.time(), "bot": True})
+        self.bump()
 
     def add_player(self, name):
         name = (name or "").strip()[:20]
         if not name:
             raise GameError("Enter a name.")
+        same = next((p for p in self.players if p["name"].lower() == name.lower()), None)
+        if same:
+            if self.online(same):
+                raise GameError("That name is taken in this room.")
+            # Rejoin: someone who left or lost connection reclaims their seat
+            # (and score) by joining again with the same name.
+            same["token"] = secrets.token_hex(16)
+            same["seen"] = time.time()
+            self.bump()
+            return same
         if self.phase != "lobby":
-            raise GameError("That game already started.")
-        if any(p["name"].lower() == name.lower() for p in self.players):
-            raise GameError("That name is taken in this room.")
+            raise GameError("That game already started. If you were in it, rejoin with the same name you used.")
         if len(self.players) >= MAX_PLAYERS["standard"]:
             raise GameError("Room is full.")
         p = {"id": secrets.token_hex(4), "token": secrets.token_hex(16), "name": name,
@@ -112,12 +142,42 @@ class Room:
             self.bump()
         host = self.player(self.host_id)
         if host and now - host["seen"] > HOST_HANDOFF_AFTER:
-            nxt = next((p for p in self.players if self.online(p)), None)
+            nxt = next(iter(self.humans_online()), None)
             if nxt and nxt["id"] != self.host_id:
                 self.host_id = nxt["id"]
                 self.bump()
         if self.phase == "submit":
             self.check_submissions()
+        self.run_bots(now)
+
+    def run_bots(self, now):
+        """Bots play a random card after a few seconds, and rank one card at a time."""
+        g = self.game
+        if not g or self.phase not in ("submit", "rank"):
+            return
+        elapsed = now - g.get("phase_at", now)
+        if self.phase == "submit":
+            for pid in self.submitters():
+                bot = self.player(pid)
+                if (bot and bot.get("bot") and pid not in g["submissions"] and g["hands"].get(pid)
+                        and elapsed >= g["bot_delay"].setdefault(pid, random.uniform(2, 6))):
+                    self.submit(bot, random.choice(g["hands"][pid])["id"])
+                    if self.phase != "submit":
+                        return
+        elif self.phase == "rank":
+            bot = self.player(g["chooser"])
+            if not (bot and bot.get("bot")):
+                return
+            steps = int(elapsed / BOT_RANK_STEP)
+            left = [e["eid"] for e in g["entries"] if e["eid"] not in g["draft"]]
+            random.shuffle(left)
+            draft = list(g["draft"])
+            while left and len(draft) < steps:
+                draft.append(left.pop())
+            if draft != g["draft"]:
+                self.rank_draft(bot, {"order": draft})
+            if not left and steps > len(draft):
+                self.rank(bot, {"order": draft})
 
     # ---- game flow -----------------------------------------------------
     def start(self):
@@ -153,6 +213,8 @@ class Room:
             "round_cats": round_cats,
             "cur_round": None,
             "round_scores": {pid: [0] * cycles for pid in order},
+            "dealt": set(),        # card texts dealt this game
+            "used_qs": set(),      # scenario prompts used this game
         }
         self.start_turn()
 
@@ -163,11 +225,38 @@ class Room:
         deck = g["decks"].get(key)
         if not deck:
             in_hands = {c["text"] for h in g["hands"].values() for c in h}
-            source = DELUXE[cat]["cards"] if cat else STANDARD
-            deck = [new_card(t, cat) for t in source if t not in in_hands]
-            random.shuffle(deck)
+            source = [t for t in (DELUXE[cat]["cards"] if cat else STANDARD) if t not in in_hands]
+            # Keep games fresh: cards nobody has seen lately come out first, then
+            # cards from the last game, and cards already dealt this game come last.
+            # The deck pops from the end, so the freshest cards go at the back.
+            stale = g["dealt"]
+            recent = self.recent_cards - stale
+            tiers = [[t for t in source if t in stale],
+                     [t for t in source if t in recent],
+                     [t for t in source if t not in stale and t not in recent]]
+            deck = []
+            for tier in tiers:
+                random.shuffle(tier)
+                deck += [new_card(t, cat) for t in tier]
             g["decks"][key] = deck
-        return deck.pop() if deck else None
+        if not deck:
+            return None
+        card = deck.pop()
+        g["dealt"].add(card["text"])
+        return card
+
+    def pick_scenario(self, cat):
+        """A scenario that fits the round's category, avoiding recent repeats."""
+        g = self.game
+        fits = [sc["q"] for sc in SCENARIOS if cat is None or sc["cats"] is None or cat in sc["cats"]]
+        if not fits:
+            return None
+        for avoid in (g["used_qs"] | self.recent_qs, g["used_qs"], set()):
+            pool = [q for q in fits if q not in avoid]
+            if pool:
+                q = random.choice(pool)
+                g["used_qs"].add(q)
+                return q
 
     def start_turn(self):
         g = self.game
@@ -182,14 +271,11 @@ class Room:
             self.finish()
             return
         g["chooser"] = chooser["id"]
-        d = self.settings["direction"]
-        if d == "alternate":
-            g["prompt"] = "favorite" if g["turn"] % 2 == 0 else "least"
-        elif d == "random":
-            g["prompt"] = random.choice(["favorite", "least"])
-        else:
-            g["prompt"] = d
         g["submissions"] = {}
+        g["skipped"] = set()       # players the host stopped waiting for this turn
+        g["draft"] = []            # chooser's in-progress ranking (worst first)
+        g["phase_at"] = time.time()
+        g["bot_delay"] = {}
         g["entries"] = []
         g["results"] = []
 
@@ -197,6 +283,22 @@ class Room:
         rnd = g["turn"] // n
         cat = g["round_cats"][rnd] if g["round_cats"] else None
         g["category"] = cat
+        d = self.settings["direction"]
+        if d == "alternate":
+            g["prompt"] = "favorite" if g["turn"] % 2 == 0 else "least"
+        elif d == "random":
+            g["prompt"] = random.choice(["favorite", "least"])
+        elif d == "mix":
+            g["prompt"] = random.choice(["favorite", "least", "scenario", "scenario"])
+        else:
+            g["prompt"] = d
+        g["question"] = None
+        if g["prompt"] == "scenario":
+            q = self.pick_scenario(cat)
+            if q:
+                g["question"] = q.replace("{name}", chooser["name"])
+            else:
+                g["prompt"] = "favorite"
         g["passed_from"] = {}
         g["new_round"] = rnd != g["cur_round"]
         if g["new_round"]:
@@ -222,6 +324,8 @@ class Room:
         """End the game and add it to this room's running leaderboard."""
         g = self.game
         self.phase = "over"
+        self.recent_cards = set(g["dealt"])
+        self.recent_qs = set(g["used_qs"])
         scores = [(p["name"], p["score"]) for p in self.players if p["id"] in g["order"]]
         best = max((sc for _, sc in scores), default=0)
         self.history.append({
@@ -255,6 +359,7 @@ class Room:
             raise GameError("You're not in this game.")
         if p["id"] in g["submissions"]:
             raise GameError("You already submitted.")
+        g["skipped"].discard(p["id"])
         hand = g["hands"][p["id"]]
         card = next((c for c in hand if c["id"] == card_id), None)
         if not card:
@@ -267,15 +372,28 @@ class Room:
     def check_submissions(self):
         g = self.game
         subs = g["submissions"]
-        waiting = [pid for pid in self.submitters()
-                   if pid not in subs and self.player(pid) and self.online(self.player(pid))]
-        if waiting or not subs:
+        if self.waiting() or not subs:
             return
         items = list(subs.items())
         random.shuffle(items)
         g["entries"] = [{"eid": secrets.token_hex(4), "pid": pid, "card": c} for pid, c in items]
+        g["draft"] = []
+        g["phase_at"] = time.time()
         self.phase = "rank"
         self.bump()
+
+    def rank_draft(self, p, data):
+        """The chooser's partial ranking, so others can watch it live."""
+        g = self.game
+        if self.phase != "rank" or p["id"] != g["chooser"]:
+            return
+        valid = {e["eid"] for e in g["entries"]}
+        order = data.get("order") or []
+        if not isinstance(order, list) or len(set(order)) != len(order) or not set(order) <= valid:
+            raise GameError("Bad ranking.")
+        if order != g["draft"]:
+            g["draft"] = order
+            self.bump()
 
     def rank(self, p, data):
         g = self.game
@@ -310,6 +428,25 @@ class Room:
         self.game["turn"] += 1
         self.start_turn()
 
+    def skip_player(self, pid):
+        """Host stops waiting for one slow player's card this turn."""
+        g = self.game
+        if self.phase != "submit":
+            raise GameError("You can only skip players while cards are being played.")
+        if pid not in self.submitters() or pid in g["submissions"]:
+            raise GameError("That player isn't holding things up.")
+        if not g["submissions"] and self.waiting() == [pid]:
+            raise GameError("Nobody has played a card yet. Use \"Skip this turn\" instead.")
+        g["skipped"].add(pid)
+        self.bump()
+        self.check_submissions()
+
+    def waiting(self):
+        g = self.game
+        return [pid for pid in self.submitters()
+                if pid not in g["submissions"] and pid not in g["skipped"]
+                and self.player(pid) and self.online(self.player(pid))]
+
     def skip_turn(self):
         if self.phase not in ("submit", "rank"):
             raise GameError("Can't skip right now.")
@@ -329,7 +466,7 @@ class Room:
             "leaderboard": self.leaderboard(),
             "gamesPlayed": len(self.history),
             "players": [{"id": p["id"], "name": p["name"], "score": p["score"],
-                         "online": self.online(p)} for p in self.players],
+                         "online": self.online(p), "bot": bool(p.get("bot"))} for p in self.players],
         }
         g = self.game
         if self.phase != "lobby" and g:
@@ -338,10 +475,11 @@ class Room:
                 "turn": min(g["turn"] + 1, g["total"]), "total": g["total"],
                 "round": min(g["turn"] // len(g["order"]) + 1, self.settings["cycles"]),
                 "order": g["order"],
-                "chooser": g.get("chooser"), "prompt": g.get("prompt"),
+                "chooser": g.get("chooser"), "prompt": g.get("prompt"), "question": g.get("question"),
                 "category": {"name": cat, "emoji": DELUXE[cat]["emoji"]} if cat else None,
                 "hand": g["hands"].get(pid, []),
                 "submitted": list(g.get("submissions", {}).keys()),
+                "skipped": list(g.get("skipped", ())),
                 "mine": g.get("submissions", {}).get(pid),
                 "passedFrom": g.get("passed_from", {}).get(pid),
                 "newRound": g.get("new_round", False),
@@ -349,6 +487,8 @@ class Room:
                 "roundScores": g["round_scores"],
                 "entries": [{"eid": e["eid"], "card": e["card"]} for e in g.get("entries", [])]
                 if self.phase == "rank" else [],
+                "draft": g.get("draft", []) if self.phase == "rank"
+                and (self.settings.get("live", True) or pid == g.get("chooser")) else [],
                 "results": g.get("results", []) if self.phase in ("reveal",) else [],
             }
             v["game"] = gv
@@ -456,9 +596,11 @@ class Handler(BaseHTTPRequestHandler):
             cats = s.get("cats")
             if isinstance(cats, list) and len(cats) == 2 and all(c == "random" or c in DELUXE for c in cats):
                 room.settings["cats"] = cats
+            if s.get("live") in (True, False):
+                room.settings["live"] = s["live"]
             if s.get("pass") in (True, False):
                 room.settings["pass"] = s["pass"]
-            if s.get("direction") in ("favorite", "least", "alternate", "random"):
+            if s.get("direction") in DIRECTIONS:
                 room.settings["direction"] = s["direction"]
             room.bump()
         elif t == "start":
@@ -467,12 +609,18 @@ class Handler(BaseHTTPRequestHandler):
             room.start()
         elif t == "submit":
             room.submit(p, data.get("cardId"))
+        elif t == "rankDraft":
+            room.rank_draft(p, data)
         elif t == "rank":
             room.rank(p, data)
         elif t == "next":
             if not (is_host or (g and p["id"] == g.get("chooser"))):
                 raise GameError("Only the host or chooser can continue.")
             room.next_turn()
+        elif t == "skipPlayer":
+            if not is_host:
+                raise GameError("Only the host can skip a player.")
+            room.skip_player(data.get("target"))
         elif t == "skip":
             if not is_host:
                 raise GameError("Only the host can skip.")
@@ -485,6 +633,10 @@ class Handler(BaseHTTPRequestHandler):
             for pl in room.players:
                 pl["score"] = 0
             room.bump()
+        elif t == "addBot":
+            if not is_host:
+                raise GameError("Only the host can add bots.")
+            room.add_bot()
         elif t == "kick":
             if not is_host or room.phase != "lobby":
                 raise GameError("Only the host can remove players in the lobby.")
@@ -495,14 +647,15 @@ class Handler(BaseHTTPRequestHandler):
         elif t == "leave":
             if room.phase == "lobby":
                 room.players.remove(p)
+                humans = [x for x in room.players if not x.get("bot")]
                 if room.host_id == p["id"]:
-                    room.host_id = room.players[0]["id"] if room.players else None
-                if not room.players:
+                    room.host_id = humans[0]["id"] if humans else None
+                if not humans:
                     del ROOMS[room.code]
             else:
                 p["seen"] = 0
                 if room.host_id == p["id"]:
-                    nxt = next((x for x in room.players if room.online(x)), None)
+                    nxt = next(iter(room.humans_online()), None)
                     room.host_id = nxt["id"] if nxt else room.host_id
                 room.maintain()
             room.bump()

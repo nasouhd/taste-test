@@ -101,6 +101,7 @@ label.lbl { display: block; font-weight: 800; font-size: 13px; text-transform: u
 .banner { border-radius: 22px; padding: 20px 22px; color: #fff; box-shadow: var(--shadow); margin-bottom: 18px; }
 .banner.favorite { background: linear-gradient(135deg, #ff4f6d, #ff8a4f); }
 .banner.least { background: linear-gradient(135deg, #4d5bff, #8a4dff); }
+.banner.scenario { background: linear-gradient(135deg, #13a37a, #2f8fff); }
 .banner h2 { font-size: clamp(24px, 5vw, 34px); }
 .banner p { margin: 6px 0 0; font-weight: 700; opacity: .95; }
 .cat-tag { display: inline-flex; gap: 6px; align-items: center; background: rgba(255,255,255,.22); border-radius: 999px; padding: 4px 12px; font-weight: 800; margin-bottom: 8px; }
@@ -138,6 +139,25 @@ button.card:hover { transform: translateY(-3px) rotate(-.5deg); }
 .waiting-list .pill.done { border-color: var(--good); color: var(--good); }
 
 .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 22px; }
+
+/* Live ranking spectrum */
+.spectrum { padding: 14px; margin-bottom: 16px; }
+.spec-scroll { overflow-x: auto; padding: 4px 2px 6px; }
+.spec-inner { min-width: calc(var(--n) * 78px); }
+@media (max-width: 520px) { .spec-slots { gap: 6px; } .slot { font-size: 13px; padding: 20px 5px 8px; min-height: 84px; } .spec-ends { font-size: 12px; } }
+.spec-ends { display: flex; justify-content: space-between; font-weight: 800; font-size: 14px; color: var(--muted); margin-bottom: 6px; }
+.spec-bar { height: 10px; border-radius: 999px; margin-bottom: 10px; background: linear-gradient(90deg, #cfc4dc, var(--spec-hi, var(--brand))); }
+.spec-least { --spec-hi: #6c4dff; }
+.spec-scenario { --spec-hi: #13a37a; }
+.spec-slots { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 8px; }
+.slot { position: relative; min-height: 96px; border-radius: 14px; padding: 22px 8px 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; font-family: "Fredoka"; font-weight: 600; font-size: 15px; line-height: 1.15; color: var(--ink); }
+.slot.empty { border: 2px dashed var(--line); background: var(--bg); color: var(--muted); }
+.slot.filled { border: 3px solid var(--cc, var(--c-standard)); background: var(--card); box-shadow: 0 3px 0 rgba(0,0,0,.1); animation: pop .25s both; }
+button.slot.filled:hover { transform: translateY(-2px); }
+.slot-n { position: absolute; top: 4px; left: 8px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.slot-pts { position: absolute; top: 4px; right: 8px; font-size: 13px; font-weight: 700; color: var(--good); }
+.slot.empty .slot-n { position: static; font-size: 22px; }
+.slot-text { overflow-wrap: anywhere; }
 
 /* Results */
 .results { display: grid; gap: 10px; }

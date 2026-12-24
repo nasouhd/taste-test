@@ -11,6 +11,8 @@
 
   // ---------- utils ----------
   function load() { try { return JSON.parse(sessionStorage.getItem("tt-creds")); } catch { return null; } }
+  function lastRoom() { try { return JSON.parse(localStorage.getItem("tt-last")); } catch { return null; } }
+  function setLastRoom(v) { try { v ? localStorage.setItem("tt-last", JSON.stringify(v)) : localStorage.removeItem("tt-last"); } catch {} }
   function save(c) { creds = c; try { c ? sessionStorage.setItem("tt-creds", JSON.stringify(c)) : sessionStorage.removeItem("tt-creds"); } catch {} }
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const toastEl = document.getElementById("toast");
@@ -18,7 +20,7 @@
   function toast(msg) { toastEl.textContent = msg; toastEl.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove("show"), 2600); }
   const colorOf = (pid) => { const i = state ? state.players.findIndex((p) => p.id === pid) : 0; return COLORS[(i < 0 ? 0 : i) % COLORS.length]; };
   const nameOf = (pid) => (state.players.find((p) => p.id === pid) || { name: "?" }).name;
-  const avatar = (p) => `<span class="avatar" style="background:${colorOf(p.id)}">${esc(p.name[0].toUpperCase())}</span>`;
+  const avatar = (p) => `<span class="avatar" style="background:${colorOf(p.id)}">${p.bot ? "🤖" : esc(p.name[0].toUpperCase())}</span>`;
 
   async function api(path, body) {
     const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -35,6 +37,16 @@
     } catch (e) { toast(e.message); } finally { busy = false; }
   }
 
+  // Send the chooser's partial ranking so others can watch it fill in.
+  let draftBusy = false, draftDirty = false;
+  async function sendDraft() {
+    if (draftBusy) { draftDirty = true; return; }
+    draftBusy = true;
+    try {
+      do { draftDirty = false; await api("/api/action", { ...creds, type: "rankDraft", order: [...ui.order] }); } while (draftDirty);
+    } catch { /* the final lock-in is what counts */ } finally { draftBusy = false; }
+  }
+
   // ---------- polling ----------
   async function poll() {
     clearTimeout(pollTimer);
@@ -43,7 +55,12 @@
       const q = new URLSearchParams({ ...creds, v: state ? state.version : "" });
       const r = await fetch("/api/state?" + q);
       const j = await r.json();
-      if (j.gone) { save(null); state = null; toast("That room has ended."); renderHome(); return; }
+      if (j.gone) {
+        save(null); state = null;
+        if (r.status === 404) { setLastRoom(null); toast("That room has ended."); }
+        else toast("You were disconnected. Tap Rejoin to get back in.");
+        renderHome(); return;
+      }
       if (!j.same) setState(j);
     } catch { /* network blip: try again */ }
     pollTimer = setTimeout(poll, 1000);
@@ -52,7 +69,11 @@
     state = v;
     const g = v.game;
     const key = g ? `${g.turn}-${v.phase === "submit" ? "s" : "r"}` : null;
-    if (key !== ui.key) ui = { key, selected: null, order: [] };
+    if (key !== ui.key) ui = { key, selected: null, order: [], restored: false };
+    if (g && v.phase === "rank" && g.chooser === v.you && !ui.restored) {
+      ui.restored = true;
+      if (!ui.order.length && g.draft && g.draft.length) ui.order = [...g.draft];
+    }
     render();
   }
 
@@ -66,12 +87,18 @@
 
   function renderHome() {
     const urlCode = new URLSearchParams(location.search).get("room") || "";
+    const last = lastRoom();
     app.innerHTML = `
       <div class="wrap"><div class="home stack">
         <div class="center">
           <div class="logo"><span>Nasou</span><span>Nu</span></div>
           <div class="tag">How well do you know your friends' favorites?</div>
         </div>
+        ${last ? `<div class="panel stack center">
+          <div class="muted" style="font-weight:800">Left by accident?</div>
+          <button id="rejoin" class="btn block">Rejoin room ${esc(last.code)} as ${esc(last.name)}</button>
+          <div class="hint">You'll get your seat and score back if the game's still going.</div>
+        </div>` : ""}
         <div class="panel stack">
           <div><label class="lbl" for="nm">Your name</label>
             <input id="nm" class="field" maxlength="20" placeholder="e.g. Sam" autocomplete="off"></div>
@@ -86,7 +113,7 @@
           <summary class="display" style="cursor:pointer;font-size:18px">How to play</summary>
           <div style="margin-top:12px">
             <h3>Classic</h3>
-            <p>Everyone holds a hand of 5 cards. Each turn one player is the <b>Chooser</b>. Everyone else secretly plays the card they think the Chooser will <b>love most</b> (or <b>hate most</b>, on flipped turns). The Chooser ranks the cards from worst to best. The best pick earns the most points. After each turn, everyone passes their leftover cards to the player on their left and draws back up to 5 (the host can turn passing off).</p>
+            <p>Everyone holds a hand of 5 cards. Each turn one player is the <b>Chooser</b>. Everyone else secretly plays the card they think the Chooser will <b>love most</b> (or <b>hate most</b>, on flipped turns). With <b>Scenarios</b>, each turn asks a question instead, like <i>"Where would Sam go on their honeymoon?"</i> or <i>"What would Sam take to a desert island?"</i> The Chooser ranks the cards from worst to best. The best pick earns the most points. After each turn, everyone passes their leftover cards to the player on their left and draws back up to 5 (the host can turn passing off).</p>
             <h3>Deluxe</h3>
             <p>Same rules as Classic, but each <b>round has one category</b> — Places, Foods, Activities, Entertainment, Animals or Things. Every card in that round comes from it. When a new round starts, everyone gets a fresh hand from the new category. The host can pick each round's category or leave it random.</p>
             <h3>Winning</h3>
@@ -104,11 +131,24 @@
         const body = kind === "join" ? { name, code: app.querySelector("#code").value } : { name };
         const res = await api("/api/" + kind, body);
         save(res);
+        setLastRoom({ code: res.code, name });
         history.replaceState(null, "", "/?room=" + res.code);
         poll();
       } catch (e) { toast(e.message); }
     };
     app.querySelector("#create").onclick = () => go("create");
+    const rj = app.querySelector("#rejoin");
+    if (rj) rj.onclick = async () => {
+      try {
+        const res = await api("/api/join", { name: last.name, code: last.code });
+        save(res);
+        history.replaceState(null, "", "/?room=" + res.code);
+        poll();
+      } catch (e) {
+        toast(e.message);
+        if (/No room/.test(e.message)) { setLastRoom(null); renderHome(); }
+      }
+    };
     app.querySelector("#join").onclick = () => go("join");
     app.querySelector("#code").onkeydown = (e) => { if (e.key === "Enter") go("join"); };
   }
@@ -164,10 +204,13 @@
               <li class="${p.online ? "" : "offline"}">${avatar(p)} <span>${esc(p.name)}</span>
                 ${p.id === state.hostId ? '<span class="badge host">HOST</span>' : ""}
                 ${p.id === state.you ? '<span class="badge">YOU</span>' : ""}
+                ${p.bot ? '<span class="badge">BOT</span>' : ""}
                 <span class="spacer"></span>
                 ${isHost && p.id !== state.you ? `<button class="btn ghost small" data-kick="${p.id}">Remove</button>` : ""}
               </li>`).join("")}</ul>
-            ${n < min ? `<p class="hint">Need at least ${min} players to start.</p>` : ""}
+            ${n < min ? `<p class="hint">Need at least ${min} players to start.${isHost ? " Short on people? Add a bot." : ""}</p>` : ""}
+            ${isHost ? `<button class="btn ghost small" id="addbot" style="margin-top:10px" ${n >= max ? "disabled" : ""}>🤖 Add a bot</button>
+              <div class="hint">Bots play a random card and rank at random. Remove them anytime before the game starts.</div>` : ""}
           </div>
           <div class="panel stack">
             <h2>Settings ${isHost ? "" : '<span class="muted" style="font-size:15px">(host picks)</span>'}</h2>
@@ -185,13 +228,20 @@
               <div class="hint">${s.pass !== false
                 ? "After every turn, everyone passes their leftover cards to the player on their left, then draws back up to 5."
                 : "You keep your own hand and draw back up to 5 after each turn."}</div></div>
-            <div><label class="lbl">Ranking</label>
-              ${seg("direction", s.direction, [["favorite", "Favorites"], ["least", "Least fav"], ["alternate", "Alternate"], ["random", "Random"]], !isHost)}
+            <div><label class="lbl">Live ranking</label>
+              ${seg("live", s.live !== false, [[true, "Show live"], [false, "Hide until reveal"]], !isHost)}
+              <div class="hint">${s.live !== false
+                ? "Everyone watches the Chooser place cards from worst to best as it happens."
+                : "The Chooser ranks in secret, and the order is revealed at the end."}</div></div>
+            <div><label class="lbl">Prompts</label>
+              ${seg("direction", s.direction, [["favorite", "Favorites"], ["least", "Least fav"], ["alternate", "Alternate"], ["random", "Random"], ["scenario", "Scenarios"], ["mix", "Mix it up"]], !isHost)}
               <div class="hint">${{
                 favorite: "Play what the Chooser would love most.",
                 least: "Play what the Chooser would hate most.",
                 alternate: "Turns flip between love-it and hate-it.",
-                random: "Each turn is randomly love-it or hate-it."
+                random: "Each turn is randomly love-it or hate-it.",
+                scenario: "Each turn asks a question, like where the Chooser would honeymoon or what they'd take to a desert island.",
+                mix: "A random mix of love-it, hate-it and scenario questions."
               }[s.direction]}</div></div>
             ${isHost
               ? `<button class="btn block" id="start" ${canStart ? "" : "disabled"}>Start game</button>
@@ -215,15 +265,16 @@
     if (isHost) {
       app.querySelectorAll("[data-seg]:not([data-cats]) button").forEach((b) => (b.onclick = () => {
         const key = b.closest("[data-seg]").dataset.seg;
-        const val = key === "cycles" ? Number(b.dataset.v) : key === "pass" ? b.dataset.v === "true" : b.dataset.v;
+        const val = key === "cycles" ? Number(b.dataset.v) : (key === "pass" || key === "live") ? b.dataset.v === "true" : b.dataset.v;
         act("settings", { settings: { [key]: val } });
       }));
       app.querySelector("#start").onclick = () => act("start");
+      app.querySelector("#addbot").onclick = () => act("addBot");
     }
   }
 
   async function leave() {
-    if (!confirm("Leave this room?")) return;
+    if (!confirm("Leave this room? You can rejoin later with the same name and room code.")) return;
     try { await api("/api/action", { ...creds, type: "leave" }); } catch {}
     save(null); state = null; clearTimeout(pollTimer);
     history.replaceState(null, "", "/");
@@ -250,10 +301,12 @@
     const g = state.game, me = state.you, isChooser = g.chooser === me, isHost = state.hostId === me;
     const deluxe = state.settings.mode === "deluxe";
     const chooserName = esc(nameOf(g.chooser));
+    const scenario = g.prompt === "scenario" && g.question;
     const love = g.prompt === "favorite";
     const verb = love ? "love most" : "hate most";
+    const kind = scenario ? "scenario" : love ? "favorite" : "least";
 
-    let headline, sub;
+    let headline, sub, icon = love ? "❤️" : "💀";
     if (isChooser) {
       headline = state.phase === "submit" ? "You're the Chooser!" : state.phase === "rank" ? "Time to rank!" : "The results are in";
       sub = love ? "Everyone's trying to guess what you'd love most." : "Everyone's trying to guess what you'd hate most.";
@@ -261,20 +314,35 @@
       headline = `${chooserName}'s turn`;
       sub = `Play the card ${chooserName} would ${verb}.`;
     }
+    if (scenario) {
+      icon = "💭";
+      sub = isChooser ? `${esc(g.question)} Everyone's guessing your answer.`
+                      : `${esc(g.question)} Play the card you think fits best.`;
+    }
     const banner = `
-      <div class="banner ${love ? "favorite" : "least"}">
+      <div class="banner ${kind}">
         ${g.category ? `<div class="cat-tag">${g.category.emoji} Round ${g.round}: ${esc(g.category.name)}${
           g.newRound && g.round > 1 && state.phase === "submit" ? " — new round, new cards!" : ""}</div>` : ""}
-        <h2>${headline}</h2><p>${love ? "❤️" : "💀"} ${sub}</p>
+        <h2>${headline}</h2><p>${icon} ${sub}</p>
       </div>`;
 
     let body = "";
     if (state.phase === "submit") body = isChooser ? chooserWaiting() : submitView();
-    else if (state.phase === "rank") body = isChooser ? rankView(love) : spectateRank(chooserName);
+    else if (state.phase === "rank") body = isChooser ? rankView(kind) : spectateRank(chooserName, kind);
     else if (state.phase === "reveal") body = revealView(isHost || isChooser, deluxe);
 
+    const slow = state.phase === "submit"
+      ? g.order.filter((id) => id !== g.chooser && !g.submitted.includes(id) && !g.skipped.includes(id)
+          && (state.players.find((p) => p.id === id) || {}).online)
+      : [];
     const hostTools = isHost && (state.phase === "submit" || state.phase === "rank")
-      ? `<div class="actions"><button class="btn ghost small" id="skip">Skip this turn</button></div>` : "";
+      ? `<div class="panel center" style="margin-top:18px">
+          <div class="muted" style="font-weight:800;margin-bottom:8px">HOST TOOLS</div>
+          ${slow.length ? `<div class="hint" style="margin-bottom:8px">Taking too long? Move on without their card:</div>
+            <div class="row" style="justify-content:center;margin-bottom:10px">${slow.map((id) =>
+              `<button class="btn ghost small" data-skip-player="${id}">Skip ${esc(nameOf(id))}</button>`).join("")}</div>` : ""}
+          <button class="btn ghost small" id="skip">Skip this turn</button>
+        </div>` : "";
 
     app.innerHTML = `
       <div class="wrap">
@@ -294,14 +362,18 @@
     app.querySelector("#leave").onclick = leave;
     const skip = app.querySelector("#skip");
     if (skip) skip.onclick = () => confirm("Skip this turn? No points will be awarded.") && act("skip");
+    app.querySelectorAll("[data-skip-player]").forEach((b) => (b.onclick = () => {
+      const id = b.dataset.skipPlayer;
+      if (confirm(`Skip ${nameOf(id)} this turn? They won't play a card or score this turn.`)) act("skipPlayer", { target: id });
+    }));
     wireGame();
   }
 
   function waitingPills() {
     const g = state.game;
     return `<div class="waiting-list">${g.order.filter((id) => id !== g.chooser).map((id) => {
-      const done = g.submitted.includes(id);
-      return `<span class="pill ${done ? "done" : ""}">${done ? "✓" : "…"} ${esc(nameOf(id))}</span>`;
+      const done = g.submitted.includes(id), skipped = g.skipped.includes(id);
+      return `<span class="pill ${done ? "done" : ""}">${done ? "✓" : skipped ? "⏭" : "…"} ${esc(nameOf(id))}</span>`;
     }).join("")}</div>`;
   }
 
@@ -334,34 +406,71 @@
       <div class="actions"><button class="btn" id="play" ${ui.selected ? "" : "disabled"}>Play this card</button></div>`;
   }
 
-  function rankView(love) {
+  const ENDS = {
+    favorite: ["👎 Least favorite", "Favorite ❤️"],
+    least: ["😌 Mind least", "Hate most 💀"],
+    scenario: ["👎 Worst answer", "Best answer 🏆"],
+  };
+
+  // The worst-to-best bar. order = entry ids placed so far, worst first.
+  function spectrumHTML(order, kind, interactive) {
+    const g = state.game, n = g.entries.length;
+    const byId = Object.fromEntries(g.entries.map((e) => [e.eid, e]));
+    const [lo, hi] = ENDS[kind] || ENDS.favorite;
+    const slots = Array.from({ length: n }, (_, i) => {
+      const e = byId[order[i]];
+      if (!e) return `<div class="slot empty"><span class="slot-n">${i + 1}</span><span class="slot-pts">+${i + 1}</span></div>`;
+      const tag = interactive ? "button" : "div";
+      return `<${tag} class="slot filled ${e.card.cat ? "cat-" + e.card.cat : ""}" ${interactive ? `data-rank="${e.eid}" title="Tap to take back"` : ""}>
+        <span class="slot-n">${i + 1}</span><span class="slot-text">${esc(e.card.text)}</span><span class="slot-pts">+${i + 1}</span></${tag}>`;
+    }).join("");
+    return `<div class="spectrum panel spec-${kind}">
+      <div class="spec-scroll"><div class="spec-inner" style="--n:${n}">
+        <div class="spec-ends"><span>${lo}</span><span>${hi}</span></div>
+        <div class="spec-bar"></div>
+        <div class="spec-slots">${slots}</div>
+      </div></div>
+    </div>`;
+  }
+
+  function rankView(kind) {
     const g = state.game, n = g.entries.length;
     const done = ui.order.length === n;
+    const left = g.entries.filter((e) => !ui.order.includes(e.eid));
     return `
+      ${spectrumHTML(ui.order, kind, true)}
       <div class="panel" style="margin-bottom:16px">
-        <b>Start with the worst pick and finish with the best.</b>
-        ${love ? "Tap your <b>least favorite</b> first and your <b>favorite</b> last."
-               : "Tap the one you'd <b>mind least</b> first and the one you <b>hate most</b> last."}
-        <span class="muted">The number on each card is the points it earns. Tap a card again to undo.</span>
+        ${{
+          favorite: "Tap your <b>least favorite</b> first and your <b>favorite</b> last.",
+          least: "Tap the one you'd <b>mind least</b> first and the one you <b>hate most</b> last.",
+          scenario: "Tap the <b>worst answer</b> first and the answer you'd <b>actually pick</b> last."
+        }[kind]}
+        <span class="muted">Each card moves up to the bar. Tap a card in the bar to take it back.${
+          state.settings.live !== false ? " Everyone can see your ranking as you go." : ""}</span>
       </div>
-      <div class="cards">${g.entries.map((e) => {
-        const pos = ui.order.indexOf(e.eid);
-        return cardHTML(e.card, {
-          tag: "button", attrs: `data-rank="${e.eid}"`, cls: pos >= 0 ? "selected" : "",
-          extra: pos >= 0 ? `<span class="rank-badge">${pos + 1}</span>` : ""
-        });
-      }).join("")}</div>
+      ${left.length
+        ? `<div class="cards">${left.map((e) => cardHTML(e.card, { tag: "button", attrs: `data-rank="${e.eid}"` })).join("")}</div>`
+        : `<p class="center muted" style="font-weight:800">All placed! Lock it in, or tap a card in the bar to change it.</p>`}
       <div class="actions">
         <button class="btn ghost" id="reset" ${ui.order.length ? "" : "disabled"}>Reset</button>
         <button class="btn" id="lock" ${done ? "" : "disabled"}>Lock in ranking</button>
       </div>`;
   }
 
-  function spectateRank(chooserName) {
+  function spectateRank(chooserName, kind) {
     const g = state.game;
+    if (state.settings.live === false) {
+      return `<div class="panel center" style="margin-bottom:16px"><h2>${chooserName} is ranking… 🤔</h2>
+        <p class="muted" style="font-weight:700;margin:6px 0 0">Here's what everyone played (anonymous for now).</p></div>
+        <div class="cards">${g.entries.map((e) => cardHTML(e.card)).join("")}</div>`;
+    }
+    const draft = g.draft || [];
+    const left = g.entries.filter((e) => !draft.includes(e.eid));
     return `<div class="panel center" style="margin-bottom:16px"><h2>${chooserName} is ranking… 🤔</h2>
-      <p class="muted" style="font-weight:700;margin:6px 0 0">Here's what everyone played (anonymous for now).</p></div>
-      <div class="cards">${g.entries.map((e) => cardHTML(e.card)).join("")}</div>`;
+        <p class="muted" style="font-weight:700;margin:6px 0 0">Watch it live. Who played what stays secret until the reveal.</p></div>
+      ${spectrumHTML(draft, kind, false)}
+      ${left.length ? `<h3 style="margin:0 0 10px">Still to place</h3>
+        <div class="cards">${left.map((e) => cardHTML(e.card)).join("")}</div>` : ""}`;
   }
 
   function revealView(canAdvance, deluxe) {
@@ -390,9 +499,10 @@
       const id = b.dataset.rank, i = ui.order.indexOf(id);
       if (i >= 0) ui.order.splice(i, 1); else ui.order.push(id);
       renderGame();
+      sendDraft();
     }));
     const reset = app.querySelector("#reset");
-    if (reset) reset.onclick = () => { ui.order = []; renderGame(); };
+    if (reset) reset.onclick = () => { ui.order = []; renderGame(); sendDraft(); };
     const lock = app.querySelector("#lock");
     if (lock) lock.onclick = () => act("rank", { order: ui.order });
     const next = app.querySelector("#next");

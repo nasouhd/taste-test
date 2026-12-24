@@ -16,7 +16,7 @@ STANDARD = [
     "Bowling", "Mini golf", "Go-karts", "Water parks", "Zoos",
     "Museums", "Libraries", "Bookstores", "Farmers markets", "Flea markets",
     "New York City", "Paris", "Tokyo", "A cabin in the woods", "A tropical island",
-    "Road-side diners", "Rooftop parties", "Pool parties", "Sleepovers", "Game day tailgates",
+    "Road-side diners", "Rooftop parties", "Pool parties", "Sleepovers", "Game day watch parties",
     "Holiday lights", "Halloween costumes", "Birthday cake", "Surprise parties", "Thanksgiving dinner",
     "Dogs in sweaters", "Baby animals", "Horses", "Dolphins", "Penguins",
     "Sneaker collecting", "Painting", "Playing guitar", "Photography", "Journaling",
@@ -29,6 +29,22 @@ STANDARD = [
     "Crossword puzzles", "Trivia night", "Poker night", "Monopoly", "Chess",
     "Thunder and lightning", "Fog", "Heat waves", "Autumn leaves", "Spring flowers",
     "Mountains", "Lakes", "Deserts", "Big cities", "Small towns",
+    "Brunch with friends", "Late-night drives", "Ferris wheels", "Picnics in the park", "Movie marathons",
+    "Hot springs", "Street food", "Night markets", "Food trucks", "S'mores",
+    "Cotton candy", "Pickles", "Olives", "Pineapple on pizza", "Cilantro",
+    "Sour candy", "Waking up early", "Napping", "Daydreaming", "Bubble baths",
+    "Face masks", "Fancy hotels", "Hostels", "Airport lounges", "Train rides",
+    "Hot air balloons", "Jet skis", "Snorkeling", "Whale watching", "Aquariums",
+    "Planetariums", "Art galleries", "Comedy clubs", "Drive-in movies", "Arcades",
+    "Laser tag", "Trampoline parks", "Water balloon fights", "Snowball fights", "Building sandcastles",
+    "Flying kites", "Fireflies", "Rainbows", "Shooting stars", "Full moons",
+    "Cold plunges", "Saunas", "Tiny houses", "Vintage clothes", "Matching outfits",
+    "Group costumes", "Family reunions", "Road trip sing-alongs", "Wordle", "Spreadsheets",
+    "Leftovers", "Cereal for dinner", "Pumpkin spice", "Peppermint mocha", "Gingerbread houses",
+    "New Year's resolutions", "Valentine's Day", "Snoozing the alarm", "Weddings", "Baby showers",
+    "Hummus", "Baklava", "Gelato", "Crêpes", "Chocolate fountains",
+    "Aleppo", "Hama", "Homs", "Farmington", "Flushing", "Florence, Kentucky",
+    "Mulukhiyah", "Grandma Bob's Pizza", "Maqluba", "Shakriyeh", "Shish Barak", "Kabseh", "Yalanji",
 ]
 
 DELUXE = {
@@ -41,7 +57,7 @@ DELUXE = {
             "Hawaii", "A small farm town", "Machu Picchu", "The Amazon rainforest", "Barcelona",
             "A ski lodge", "A city rooftop", "A lighthouse", "Seoul", "Mexico City",
             "Antarctica", "A treehouse", "A castle in Scotland", "The Northern Lights", "Venice",
-            "Santorini", "A rainforest treehouse", "Amsterdam", "Cape Town", "Bangkok", "A sleepy fishing village", "Times Square", "The Sahara Desert", "Rio de Janeiro", "Kyoto", "A vineyard in Tuscany", "Yellowstone", "A tiny Greek island", "Istanbul", "Niagara Falls", "A rooftop pool in Singapore", "The Maldives", "A Parisian café", "Hollywood", "A mountain monastery",
+            "Santorini", "A rainforest treehouse", "Amsterdam", "Cape Town", "Bangkok", "A sleepy fishing village", "Times Square", "The Sahara Desert", "Rio de Janeiro", "Kyoto", "A villa in Tuscany", "Yellowstone", "A tiny Greek island", "Istanbul", "Niagara Falls", "A rooftop pool in Singapore", "The Maldives", "A Parisian café", "Hollywood", "A mountain monastery", "Fiji", "Lisbon", "Marrakech", "The Amalfi Coast", "Patagonia", "Banff", "Prague", "New Orleans", "A safari in Kenya", "Petra", "The pyramids of Giza", "Queenstown", "Mauritius", "Havana", "Sydney", "The Great Barrier Reef", "A houseboat in Kerala", "Bora Bora", "Lake Como", "Nashville", "Aleppo", "Hama", "Homs", "Farmington", "Flushing", "Florence, Kentucky",
         ],
     },
     "Foods": {
@@ -52,8 +68,8 @@ DELUXE = {
             "Curry", "Dumplings", "Lasagna", "Caesar salad", "Pancakes",
             "Croissants", "Ice cream", "Cheesecake", "Donuts", "Brownies",
             "Nachos", "Shawarma", "Falafel", "Lobster", "Hot wings",
-            "Avocado toast", "Grilled cheese", "Churros", "Poke bowls", "Barbecue ribs",
-            "Tiramisu", "Fish and chips", "Biryani", "Gyoza", "Clam chowder", "Bagels and lox", "Paella", "Chicken tikka masala", "Bibimbap", "Pierogi", "Carbonara", "Empanadas", "Cinnamon rolls", "Macarons", "Korean fried chicken", "Tamales", "Lamb kebabs", "Waffles", "Banana bread", "Spring rolls",
+            "Avocado toast", "Grilled cheese", "Churros", "Poke bowls", "Beef brisket",
+            "Crème brûlée", "Fish and chips", "Biryani", "Samosas", "Clam chowder", "Bagels and lox", "Paella", "Chicken tikka masala", "Bibimbap", "Pierogi", "Fettuccine Alfredo", "Empanadas", "Cinnamon rolls", "Macarons", "Korean fried chicken", "Arepas", "Lamb kebabs", "Waffles", "Banana bread", "Spring rolls", "Hummus", "Kunafa", "Baklava", "Gelato", "Crêpes", "Fried rice", "Mozzarella sticks", "Soft pretzels", "Peking duck", "Ceviche", "Kimchi stew", "Birria tacos", "Lobster rolls", "Chili", "Meatballs", "Lentil soup", "Shakshuka", "Kofta", "Mango sticky rice", "Lemon tart", "Mulukhiyah", "Grandma Bob's Pizza", "Maqluba", "Shakriyeh", "Shish Barak", "Kabseh", "Yalanji",
         ],
     },
     "Activities": {
@@ -61,11 +77,11 @@ DELUXE = {
         "cards": [
             "Skydiving", "Karaoke", "Hiking", "Bowling", "Painting",
             "Rock climbing", "Surfing", "Yoga", "Cooking a fancy meal", "Gardening",
-            "Going clubbing", "Camping", "Playing video games", "Reading a book", "Road tripping",
+            "A dance party", "Camping", "Playing video games", "Reading a book", "Road tripping",
             "Scuba diving", "Escape rooms", "Shopping spree", "Spa day", "Running",
             "Ice skating", "Board games", "Fishing", "Horseback riding", "Pottery class",
             "Volunteering", "Paintball", "Stargazing", "Thrifting", "Go-karting",
-            "Ziplining", "Kayaking", "Bungee jumping", "Wine tasting", "Dancing all night", "Baking bread", "Learning a language", "Snowboarding", "Hot air ballooning", "Archery", "Trivia night", "Bird watching", "Knitting", "Sailing", "Watching the sunrise", "Axe throwing", "A cooking class", "Mini golf", "Paddleboarding", "Writing a novel",
+            "Ziplining", "Kayaking", "Bungee jumping", "Chocolate tasting", "Dancing all night", "Baking bread", "Learning a language", "Snowboarding", "Hot air ballooning", "Archery", "Trivia night", "Bird watching", "Knitting", "Sailing", "Watching the sunrise", "Axe throwing", "A cooking class", "Mini golf", "Paddleboarding", "Writing a novel", "Salsa dancing", "Glassblowing", "Indoor skydiving", "A food tour", "Snorkeling", "Cliff jumping", "Whale watching", "Mountain biking", "Laser tag", "Arcade games", "A murder mystery party", "Wakeboarding", "Hot yoga", "Foraging for mushrooms", "Doing a jigsaw puzzle", "A picnic in the park", "Sandboarding", "Camel riding", "A sunset cruise", "Couples massage",
         ],
     },
     "Entertainment": {
@@ -77,7 +93,7 @@ DELUXE = {
             "Game shows", "Fantasy novels", "Video game streams", "Opera", "K-dramas",
             "Sports games", "Magic shows", "Mystery novels", "Music festivals", "Silent films",
             "Poetry slams", "Soap operas", "Comic books", "Western movies", "Ballet",
-            "Musical theater", "Romance novels", "Heist movies", "Dating shows", "Murder mysteries", "Animated movies", "Late-night talk shows", "Jazz clubs", "Spy thrillers", "Space documentaries", "Classic rock", "Pop music", "Hip-hop", "Country music", "Esports", "Improv comedy", "Courtroom dramas", "Zombie movies", "Baking competitions", "Medical dramas",
+            "Musical theater", "Romance novels", "Heist movies", "Dating shows", "Murder mysteries", "Animated movies", "Late-night talk shows", "Jazz clubs", "Spy thrillers", "Space documentaries", "Classic rock", "Pop music", "Hip-hop", "Country music", "Esports", "Improv comedy", "Courtroom dramas", "Zombie movies", "Baking competitions", "Medical dramas", "Survival shows", "Telenovelas", "Bollywood movies", "Music biopics", "Rap battles", "Drag shows", "Puppet shows", "Award shows", "Audiobooks", "Graphic novels", "Cozy mysteries", "Pro wrestling", "The Olympics", "The World Cup", "Circus acts", "Reggaeton", "Classical music", "EDM", "Christmas movies", "Saturday morning cartoons",
         ],
     },
     "Animals": {
@@ -89,7 +105,7 @@ DELUXE = {
             "Sharks", "Koalas", "Bunnies", "Hamsters", "Turtles",
             "Giraffes", "Octopuses", "Wolves", "Capybaras", "Frogs",
             "Hedgehogs", "Llamas", "Bats", "Jellyfish", "Ducks",
-            "Penguins in tuxedos", "Flamingos", "Seals", "Raccoons", "Cows", "Pigs", "Squirrels", "Tigers", "Gorillas", "Peacocks", "Chameleons", "Whales", "Butterflies", "Ferrets", "Kangaroos", "Axolotls", "Corgis", "Golden retrievers", "Black cats", "Alpacas",
+            "Penguins in tuxedos", "Flamingos", "Seals", "Raccoons", "Cows", "Zebras", "Squirrels", "Tigers", "Gorillas", "Peacocks", "Chameleons", "Whales", "Butterflies", "Ferrets", "Kangaroos", "Axolotls", "Corgis", "Golden retrievers", "Black cats", "Alpacas", "Puffins", "Manatees", "Snow leopards", "Quokkas", "Pugs", "Huskies", "Cheetahs", "Polar bears", "Hummingbirds", "Camels", "Meerkats", "Lemurs", "Bees", "Crows", "Orcas", "Goldfish", "Highland cows", "Sea turtles", "Chinchillas", "Arctic foxes",
         ],
     },
     "Things": {
@@ -101,7 +117,34 @@ DELUXE = {
             "A hammock", "Polaroid cameras", "Perfume", "A hot tub", "Books",
             "Art supplies", "Gaming consoles", "Stuffed animals", "A road bike", "Hoodies",
             "Coffee mugs", "Snow globes", "Lava lamps", "A pool float", "Trading cards",
-            "A record player", "Memory foam pillows", "A big comfy couch", "Smartwatches", "Vintage cameras", "A cast-iron pan", "Electric scooters", "Board game collections", "A walk-in closet", "Rain boots", "Bean bag chairs", "Fairy lights", "A typewriter", "Matching pajamas", "A telescope", "Instant noodles stash", "A rolling suitcase", "Bluetooth speakers", "A weighted blanket", "A fancy coffee machine",
+            "A record player", "Memory foam pillows", "A big comfy couch", "Smartwatches", "Vintage cameras", "A cast-iron pan", "Electric scooters", "Board game collections", "A walk-in closet", "Rain boots", "Bean bag chairs", "Fairy lights", "A typewriter", "Matching pajamas", "A telescope", "Instant noodles stash", "A rolling suitcase", "Bluetooth speakers", "A weighted blanket", "A fancy coffee machine", "A kayak", "A drone", "A label maker", "An e-reader", "A pizza oven", "A massage chair", "A tent", "A pocket knife", "A portable charger", "A handwritten letter", "A first-aid kit", "A guitar", "A soccer ball", "A fishing rod", "A popcorn machine", "A disco ball", "Sunscreen", "A water filter", "A deck of cards", "A diary",
         ],
     },
 }
+
+
+# Scenario prompts: "{name}" becomes the Chooser's name. "cats" lists the Deluxe
+# categories a scenario fits (None = any). In Classic every scenario can come up.
+SCENARIOS = [
+    {"q": "What would {name} take to a desert island?", "cats": ["Things", "Foods", "Animals", "Entertainment"]},
+    {"q": "Where would {name} want to go on their honeymoon?", "cats": ["Places"]},
+    {"q": "Where would {name} travel next if money were no object?", "cats": ["Places"]},
+    {"q": "Where would {name} want to retire?", "cats": ["Places"]},
+    {"q": "Where would {name} want to spend a birthday?", "cats": ["Places"]},
+    {"q": "What would {name} pick as their last meal?", "cats": ["Foods"]},
+    {"q": "What would {name} want delivered at 2 a.m.?", "cats": ["Foods"]},
+    {"q": "What would {name} want on a perfect first date?", "cats": ["Activities", "Places", "Foods", "Entertainment"]},
+    {"q": "What would {name} want to do on their birthday?", "cats": ["Activities", "Foods", "Entertainment"]},
+    {"q": "What would {name} do on a free Saturday?", "cats": ["Activities", "Entertainment"]},
+    {"q": "What would {name} want at their wedding?", "cats": ["Activities", "Places", "Foods", "Entertainment"]},
+    {"q": "What would {name} want as a pet?", "cats": ["Animals"]},
+    {"q": "What would {name} want to come back as in another life?", "cats": ["Animals"]},
+    {"q": "What would {name} want as a sidekick in a zombie apocalypse?", "cats": ["Animals", "Things"]},
+    {"q": "What would {name} binge on a sick day?", "cats": ["Entertainment", "Foods"]},
+    {"q": "What would {name} want on a long road trip?", "cats": ["Foods", "Things", "Entertainment"]},
+    {"q": "What would {name} splurge on after winning the lottery?", "cats": ["Things", "Places", "Activities"]},
+    {"q": "What would {name} want as a gift?", "cats": ["Things", "Activities"]},
+    {"q": "What would {name} want if snowed in at a cabin for a week?", "cats": ["Things", "Foods", "Entertainment"]},
+    {"q": "What would cheer {name} up after a bad day?", "cats": None},
+    {"q": "What would {name} never shut up about?", "cats": None},
+]

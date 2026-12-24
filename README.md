@@ -22,7 +22,11 @@ Use `PORT=9000 python3 server.py` to change the port. No installs needed (Python
 ## Modes
 - **Classic** – 5-card hand. The Chooser taps the submitted cards from worst to best. The worst pick earns 1 point and each step up earns 1 more, so the best pick earns N points when N cards were played. After each turn, everyone passes their leftover hand to the player on their left and draws back up to 5 (the host can switch passing off in the lobby).
 - **Deluxe** – Same rules as Classic (hand of 5, pass left, rank worst to best), but each round has one category (Places, Foods, Activities, Entertainment, Animals, Things) and every card in that round comes from it. A new round deals everyone a fresh hand from the next category. The host picks each round's category or leaves it random.
-- **Ranking direction** – Favorites, Least favorite, Alternate, or Random each turn.
+- **Prompts** – Favorites, Least favorite, Alternate, Random, Scenarios, or Mix it up. Scenarios ask a question each turn ("Where would Sam go on their honeymoon?", "What would Sam take to a desert island?"). In Deluxe, each round only gets scenarios that fit its category. Add your own to `SCENARIOS` in `cards.py`.
+- **Live ranking** – The Chooser places cards along a worst-to-best bar. With Live ranking on (the default), everyone watches the bar fill in as it happens. Turn it off in the lobby to keep the ranking secret until the reveal.
+- **Rejoin** – Left by accident or lost connection? The home screen shows a Rejoin button, or join again with the same room code and name to get your seat and score back.
+- **Host skips** – While cards are being played, the host can skip a slow player for that turn or skip the whole turn.
+- **Fresh decks** – Cards dealt in the room's last game go to the bottom of the deck, so a new game deals cards you haven't just seen.
 - **Length** – 1 or 2 rounds (everyone is Chooser once per round). Most points wins.
 - **Leaderboard** – The final screen shows points per round, and a room leaderboard tracks wins and points across every game played in that room.
 
