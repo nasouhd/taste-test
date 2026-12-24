@@ -70,7 +70,7 @@
     return null;
   }
   function boardHTML(highlight = [], cls = "") {
-    return `<div class="lboard ${cls}" id="board" style="--size:${size()}">${state.grid.map((t, i) => {
+    return `<div class="lboard ${cls}" id="board" style="--size:${size()}">${cls ? "" : `<svg class="trail" id="trail"><polyline id="trailLine"/></svg>`}${state.grid.map((t, i) => {
       const pos = highlight.indexOf(i);
       return `<div class="tile ${t === "Qu" ? "qu" : ""} ${pos >= 0 ? "on" : ""} ${pos >= 0 && pos === highlight.length - 1 ? "last" : ""}" data-i="${i}">
         ${pos >= 0 && cls ? `<span class="step">${pos + 1}</span>` : ""}<span class="hit" data-i="${i}"></span><b>${esc(t)}</b></div>`;
@@ -325,6 +325,7 @@
       el.classList.toggle("on", pos >= 0);
       el.classList.toggle("last", pos >= 0 && pos === path.length - 1);
     });
+    drawTrail();
     const pv = app.querySelector("#preview");
     if (pv) pv.innerHTML = path.length ? esc(wordOf(path)) : `<span class="ghost-word">Drag across touching letters</span>`;
   }
@@ -349,19 +350,57 @@
     } catch (e) { flash(e.message, false); sfx("bad"); }
   }
 
-  function tileAt(x, y) {
-    const el = document.elementFromPoint(x, y);
-    const hit = el && el.closest(".hit");
-    return hit ? Number(hit.dataset.i) : null;
+  // ---- Swipe geometry ----
+  // Tile centers are measured once when a swipe starts. A point counts as being on a
+  // tile when it's within ~42% of a tile's width from its center, so the corners
+  // between tiles are neutral and diagonal swipes don't catch the wrong neighbor.
+  let geo = null, finger = null, lastPt = null;
+  function measure() {
+    const board = app.querySelector("#board");
+    if (!board) return null;
+    const br = board.getBoundingClientRect();
+    const centers = [...board.querySelectorAll(".tile")].map((el) => {
+      const r = el.getBoundingClientRect();
+      return { i: Number(el.dataset.i), x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    const w = board.querySelector(".tile").getBoundingClientRect().width;
+    return { br, centers, w, reach: w * 0.42 };
+  }
+  function tileNear(x, y, reach) {
+    let best = null, bd = Infinity;
+    for (const c of geo.centers) {
+      const d = Math.hypot(c.x - x, c.y - y);
+      if (d < bd) { bd = d; best = c.i; }
+    }
+    return bd <= reach ? best : null;
+  }
+  function visit(x, y) {
+    const i = tileNear(x, y, geo.reach);
+    if (i == null) return;
+    const last = path[path.length - 1];
+    if (i === last) return;
+    if (i === path[path.length - 2]) { path.pop(); moved = true; drawPath(); sfx("blip", path.length); }   // slide back to undo
+    else if (!path.includes(i) && adjacent(last, i)) { path.push(i); moved = true; drawPath(); sfx("blip", path.length); }
+  }
+  function drawTrail() {
+    const line = app.querySelector("#trailLine");
+    if (!line) return;
+    const g = geo || measure();
+    if (!g || !path.length) { line.setAttribute("points", ""); return; }
+    const pts = path.map((i) => g.centers.find((c) => c.i === i)).map((c) => [c.x - g.br.left, c.y - g.br.top]);
+    if (dragging && finger) pts.push([finger.x - g.br.left, finger.y - g.br.top]);
+    line.setAttribute("points", pts.map((p) => p.join(",")).join(" "));
   }
 
   function wirePlay() {
     const board = app.querySelector("#board");
     board.addEventListener("pointerdown", (e) => {
-      const tile = e.target.closest(".tile");
-      if (!tile) return;
       e.preventDefault();
-      const i = Number(tile.dataset.i), last = path[path.length - 1];
+      geo = measure();
+      const i = tileNear(e.clientX, e.clientY, geo.w * 0.75);   // starting a swipe is forgiving
+      if (i == null) return;
+      finger = lastPt = { x: e.clientX, y: e.clientY };
+      const last = path[path.length - 1];
       if (path.length >= 2 && i === last) { submitWord(wordOf(path)); return; }   // tap the last letter again to submit
       if (path.length && adjacent(last, i) && !path.includes(i)) path.push(i);    // tap-to-extend
       else path = [i];
@@ -372,16 +411,24 @@
     });
     board.addEventListener("pointermove", (e) => {
       if (!dragging) return;
-      const i = tileAt(e.clientX, e.clientY);
-      if (i == null) return;
-      const last = path[path.length - 1];
-      if (i === path[path.length - 2]) { path.pop(); moved = true; drawPath(); sfx("blip", path.length); }   // slide back to undo
-      else if (!path.includes(i) && adjacent(last, i)) { path.push(i); moved = true; drawPath(); sfx("blip", path.length); }
+      e.preventDefault();
+      // Use every intermediate sample the browser recorded, and fill the gaps between
+      // them, so a fast swipe can't jump over a tile.
+      const samples = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+      for (const s of samples.length ? samples : [e]) {
+        const x = s.clientX, y = s.clientY;
+        const steps = Math.max(1, Math.ceil(Math.hypot(x - lastPt.x, y - lastPt.y) / (geo.w / 6)));
+        for (let k = 1; k <= steps; k++) visit(lastPt.x + (x - lastPt.x) * k / steps, lastPt.y + (y - lastPt.y) * k / steps);
+        lastPt = { x, y };
+      }
+      finger = lastPt;
+      drawTrail();
     });
     const end = () => {
       if (!dragging) return;
-      dragging = false;
+      dragging = false; finger = null; geo = null;   // re-measure next time (layout may change)
       if (moved && path.length >= 2) submitWord(wordOf(path));
+      else drawTrail();
     };
     board.addEventListener("pointerup", end);
     board.addEventListener("pointercancel", end);
