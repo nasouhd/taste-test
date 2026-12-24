@@ -17,6 +17,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+import words
 from cards import DELUXE, SCENARIOS, STANDARD
 
 DIRECTIONS = ("favorite", "least", "alternate", "random", "scenario", "mix")
@@ -521,6 +522,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlparse(self.path)
+        if url.path == "/api/w/state":
+            q = {k: v[0] for k, v in parse_qs(url.query).items()}
+            with LOCK:
+                status, obj = words.handle_state(q)
+            return self.send_json(obj, status)
         if url.path == "/api/state":
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             with LOCK:
@@ -536,7 +542,7 @@ class Handler(BaseHTTPRequestHandler):
                 if q.get("v") == str(room.version):
                     return self.send_json({"same": True})
                 return self.send_json(room.view(p["id"]))
-        path = "/index.html" if url.path in ("/", "") else url.path
+        path = {"/": "/index.html", "": "/index.html", "/words": "/words.html"}.get(url.path, url.path)
         full = os.path.normpath(os.path.join(STATIC_DIR, path.lstrip("/")))
         if not full.startswith(STATIC_DIR) or not os.path.isfile(full):
             full = os.path.join(STATIC_DIR, "index.html")
@@ -555,6 +561,10 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self.send_json({"error": "Bad request."}, 400)
         path = urlparse(self.path).path
+        if path.startswith("/api/w/"):
+            with LOCK:
+                status, obj = words.handle_post(path, data)
+            return self.send_json(obj, status)
         with LOCK:
             try:
                 if path == "/api/create":

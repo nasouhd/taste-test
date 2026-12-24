@@ -31,3 +31,11 @@ Use `PORT=9000 python3 server.py` to change the port. No installs needed (Python
 - **Leaderboard** – The final screen shows points per round, and a room leaderboard tracks wins and points across every game played in that room.
 
 Edit `cards.py` to add your own cards.
+
+## Letter Hunt (word game)
+A second game on the same server, at `/words` (linked from the NasouNu home screen).
+Everyone gets the same 4×4 or 5×5 board of letters. Drag across touching letters (including diagonals), tap them one by one, or type, to find words before the timer runs out. When time is up, words found by more than one player are crossed out (the host can switch this off). The results screen shows every player's words, the words nobody found, and where each word sits on the board.
+
+- **Points** – 3–4 letters: 1, 5: 2, 6: 3, 7: 5, 8+: 11. The 5×5 board needs 4+ letter words.
+- **Dictionary** – `words.txt` is the public-domain ENABLE word list (3–16 letters, about 170,000 words).
+- Works solo or with up to 12 players. Players can join or rejoin between rounds.
