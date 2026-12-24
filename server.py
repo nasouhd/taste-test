@@ -17,9 +17,11 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+import tap
 import words
 from cards import DELUXE, SCENARIOS, STANDARD
 
+CARD_CAT = {t: k for k, d in DELUXE.items() for t in d["cards"]}
 DIRECTIONS = ("favorite", "least", "alternate", "random", "scenario", "mix")
 
 PORT = int(os.environ.get("PORT", "8000"))
@@ -219,15 +221,20 @@ class Room:
         }
         self.start_turn()
 
-    def draw(self, cat=None):
-        """Draw from the classic deck (cat=None) or a Deluxe category deck."""
+    def draw(self, cat=None, texts=None, key=None):
+        """Draw from the classic deck (cat=None), a Deluxe category deck, or a
+        scenario's hand-picked card list (texts, under its own deck key)."""
         g = self.game
-        key = cat or "_classic"
+        key = key or cat or "_classic"
         deck = g["decks"].get(key)
         if not deck:
-            in_hands = {c["text"] for h in g["hands"].values() for c in h}
-            in_hands |= {c["text"] for h in (g.get("scenario_hands") or {}).values() for c in h}
-            source = [t for t in (DELUXE[cat]["cards"] if cat else STANDARD) if t not in in_hands]
+            # Don't deal a card someone is already holding. A scenario hand replaces the
+            # normal hand for one turn, so it only needs to avoid other scenario hands.
+            in_hands = {c["text"] for h in (g.get("scenario_hands") or {}).values() for c in h}
+            if texts is None:
+                in_hands |= {c["text"] for h in g["hands"].values() for c in h}
+            pool = texts if texts is not None else (DELUXE[cat]["cards"] if cat else STANDARD)
+            source = [t for t in pool if t not in in_hands]
             # Keep games fresh: cards nobody has seen lately come out first, then
             # cards from the last game, and cards already dealt this game come last.
             # The deck pops from the end, so the freshest cards go at the back.
@@ -239,7 +246,7 @@ class Room:
             deck = []
             for tier in tiers:
                 random.shuffle(tier)
-                deck += [new_card(t, cat) for t in tier]
+                deck += [new_card(t, cat if texts is None else CARD_CAT.get(t)) for t in tier]
             g["decks"][key] = deck
         if not deck:
             return None
@@ -330,15 +337,24 @@ class Room:
         # would X retire?", so everyone gets a one-turn hand from the categories that
         # fit the question. Their normal hand comes back next turn.
         g["scenario_hands"] = None
-        if scenario and not cat and scenario["cats"]:
+        if scenario and scenario.get("cards"):
+            # Hand-picked answers; in Deluxe, only the ones from this round's category.
+            texts = [t for t in scenario["cards"] if not cat or CARD_CAT.get(t) == cat]
             g["scenario_hands"] = {}
             for pid in order:
-                hand = []
+                hand = g["scenario_hands"][pid] = []   # register first so refills skip it
+                for _ in range(HAND_SIZE):
+                    card = self.draw(texts=texts, key="_sc:" + scenario["q"])
+                    if card:
+                        hand.append(card)
+        elif scenario and not cat and scenario["cats"]:
+            g["scenario_hands"] = {}
+            for pid in order:
+                hand = g["scenario_hands"][pid] = []   # register first so refills skip it
                 for _ in range(HAND_SIZE):
                     card = self.draw(random.choice(scenario["cats"]))
                     if card:
                         hand.append(card)
-                g["scenario_hands"][pid] = hand
         self.phase = "submit"
         self.bump()
 
@@ -544,10 +560,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlparse(self.path)
-        if url.path == "/api/w/state":
+        mini = {"/api/w/state": words, "/api/t/state": tap}.get(url.path)
+        if mini:
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             with LOCK:
-                status, obj = words.handle_state(q)
+                status, obj = mini.handle_state(q)
             return self.send_json(obj, status)
         if url.path == "/api/state":
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
@@ -564,7 +581,7 @@ class Handler(BaseHTTPRequestHandler):
                 if q.get("v") == str(room.version):
                     return self.send_json({"same": True})
                 return self.send_json(room.view(p["id"]))
-        path = {"/": "/index.html", "": "/index.html", "/words": "/words.html"}.get(url.path, url.path)
+        path = {"/": "/index.html", "": "/index.html", "/words": "/words.html", "/tap": "/tap.html"}.get(url.path, url.path)
         full = os.path.normpath(os.path.join(STATIC_DIR, path.lstrip("/")))
         if not full.startswith(STATIC_DIR) or not os.path.isfile(full):
             full = os.path.join(STATIC_DIR, "index.html")
@@ -583,9 +600,10 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self.send_json({"error": "Bad request."}, 400)
         path = urlparse(self.path).path
-        if path.startswith("/api/w/"):
+        mini = words if path.startswith("/api/w/") else tap if path.startswith("/api/t/") else None
+        if mini:
             with LOCK:
-                status, obj = words.handle_post(path, data)
+                status, obj = mini.handle_post(path, data)
             return self.send_json(obj, status)
         with LOCK:
             try:
