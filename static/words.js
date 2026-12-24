@@ -179,7 +179,7 @@
     return `
       <div><label class="lbl">Board</label>${seg("size", s.size, [[4, "4 × 4"], [5, "5 × 5"]], !isHost)}
         <div class="hint">${s.size === 5 ? "Bigger board, more words. Words need 4+ letters." : "Classic size. Words need 3+ letters."}</div></div>
-      <div><label class="lbl">Timer</label>${seg("minutes", s.minutes, [[1, "1 min"], [2, "2 min"], [3, "3 min"]], !isHost)}</div>
+      <div><label class="lbl">Timer</label>${seg("minutes", s.minutes, [[1, "1 min"], [1.5, "1½ min"], [2, "2 min"], [3, "3 min"]], !isHost)}</div>
       <div><label class="lbl">Shared words</label>${seg("cancel", s.cancel, [[true, "Cross out"], [false, "Everyone scores"]], !isHost)}
         <div class="hint">${s.cancel ? "Words more than one player found score nothing." : "Every word you find scores, even if others found it too."}</div></div>`;
   }
@@ -445,10 +445,6 @@
                   <div class="found" style="max-height:none">${r.words.length ? r.words.map(chip).join("") : '<span class="muted" style="font-weight:700">No words this round.</span>'}</div></div>`;
               }).join("")}
               ${R.cancel ? `<p class="hint" style="margin-bottom:0">Crossed-out words were found by more than one player, so they score nothing.</p>` : ""}
-            </div>
-            <div class="panel">
-              <h3 style="margin:0 0 8px">Words nobody found <span class="muted">(${R.missedCount})</span></h3>
-              <div class="found" style="max-height:none">${R.missed.map(chip).join("")}${R.missedCount > R.missed.length ? `<span class="muted" style="font-weight:700">…and ${R.missedCount - R.missed.length} shorter ones</span>` : ""}</div>
             </div>
           </div>
         </div>

@@ -139,7 +139,7 @@ class WordRoom:
         self.code = new_code()
         self.players = []
         self.host_id = None
-        self.settings = {"size": 4, "minutes": 3, "cancel": True}
+        self.settings = {"size": 4, "minutes": 1.5, "cancel": True}
         self.phase = "lobby"          # lobby | play | results
         self.round = 0
         self.grid = []
@@ -248,14 +248,11 @@ class WordRoom:
             p["total"] += score
             rows.append({"pid": p["id"], "name": p["name"], "score": score, "total": p["total"], "words": words})
         rows.sort(key=lambda r: (-r["score"], r["name"]))
-        missed = sorted(self.all_words - set(counts), key=lambda w: (-len(w), w))
         self.results = {
             "rows": rows,
             "cancel": cancel,
             "possible": len(self.all_words),
             "foundByAnyone": len(set(counts) & self.all_words),
-            "missed": [{"w": w, "pts": points(w, self.size)} for w in missed[:60]],
-            "missedCount": len(missed),
         }
         self.phase = "results"
         self.bump()
@@ -288,7 +285,7 @@ class WordRoom:
             s = data.get("settings") or {}
             if s.get("size") in (4, 5):
                 self.settings["size"] = s["size"]
-            if s.get("minutes") in (1, 2, 3):
+            if s.get("minutes") in (1, 1.5, 2, 3):
                 self.settings["minutes"] = s["minutes"]
             if s.get("cancel") in (True, False):
                 self.settings["cancel"] = s["cancel"]
