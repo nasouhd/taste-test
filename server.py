@@ -160,9 +160,9 @@ class Room:
         if self.phase == "submit":
             for pid in self.submitters():
                 bot = self.player(pid)
-                if (bot and bot.get("bot") and pid not in g["submissions"] and g["hands"].get(pid)
+                if (bot and bot.get("bot") and pid not in g["submissions"] and self.hand_of(pid)
                         and elapsed >= g["bot_delay"].setdefault(pid, random.uniform(2, 6))):
-                    self.submit(bot, random.choice(g["hands"][pid])["id"])
+                    self.submit(bot, random.choice(self.hand_of(pid))["id"])
                     if self.phase != "submit":
                         return
         elif self.phase == "rank":
@@ -226,6 +226,7 @@ class Room:
         deck = g["decks"].get(key)
         if not deck:
             in_hands = {c["text"] for h in g["hands"].values() for c in h}
+            in_hands |= {c["text"] for h in (g.get("scenario_hands") or {}).values() for c in h}
             source = [t for t in (DELUXE[cat]["cards"] if cat else STANDARD) if t not in in_hands]
             # Keep games fresh: cards nobody has seen lately come out first, then
             # cards from the last game, and cards already dealt this game come last.
@@ -249,15 +250,21 @@ class Room:
     def pick_scenario(self, cat):
         """A scenario that fits the round's category, avoiding recent repeats."""
         g = self.game
-        fits = [sc["q"] for sc in SCENARIOS if cat is None or sc["cats"] is None or cat in sc["cats"]]
+        fits = [sc for sc in SCENARIOS if cat is None or sc["cats"] is None or cat in sc["cats"]]
         if not fits:
             return None
         for avoid in (g["used_qs"] | self.recent_qs, g["used_qs"], set()):
-            pool = [q for q in fits if q not in avoid]
+            pool = [sc for sc in fits if sc["q"] not in avoid]
             if pool:
-                q = random.choice(pool)
-                g["used_qs"].add(q)
-                return q
+                sc = random.choice(pool)
+                g["used_qs"].add(sc["q"])
+                return sc
+
+    def hand_of(self, pid):
+        """The hand a player plays from this turn (a scenario hand if there is one)."""
+        g = self.game
+        sh = g.get("scenario_hands")
+        return sh[pid] if sh and pid in sh else g["hands"].get(pid, [])
 
     def start_turn(self):
         g = self.game
@@ -294,10 +301,11 @@ class Room:
         else:
             g["prompt"] = d
         g["question"] = None
+        scenario = None
         if g["prompt"] == "scenario":
-            q = self.pick_scenario(cat)
-            if q:
-                g["question"] = q.replace("{name}", chooser["name"])
+            scenario = self.pick_scenario(cat)
+            if scenario:
+                g["question"] = scenario["q"].replace("{name}", chooser["name"])
             else:
                 g["prompt"] = "favorite"
         g["passed_from"] = {}
@@ -318,6 +326,19 @@ class Room:
                 if not card:
                     break
                 g["hands"][pid].append(card)
+        # Classic scenario turns: the mixed deck doesn't fit questions like "Where
+        # would X retire?", so everyone gets a one-turn hand from the categories that
+        # fit the question. Their normal hand comes back next turn.
+        g["scenario_hands"] = None
+        if scenario and not cat and scenario["cats"]:
+            g["scenario_hands"] = {}
+            for pid in order:
+                hand = []
+                for _ in range(HAND_SIZE):
+                    card = self.draw(random.choice(scenario["cats"]))
+                    if card:
+                        hand.append(card)
+                g["scenario_hands"][pid] = hand
         self.phase = "submit"
         self.bump()
 
@@ -361,7 +382,7 @@ class Room:
         if p["id"] in g["submissions"]:
             raise GameError("You already submitted.")
         g["skipped"].discard(p["id"])
-        hand = g["hands"][p["id"]]
+        hand = self.hand_of(p["id"])
         card = next((c for c in hand if c["id"] == card_id), None)
         if not card:
             raise GameError("That card isn't in your hand.")
@@ -453,7 +474,7 @@ class Room:
             raise GameError("Can't skip right now.")
         g = self.game
         for pid, c in g["submissions"].items():   # hand submitted cards back
-            g["hands"][pid].append(c)
+            self.hand_of(pid).append(c)
         g["turn"] += 1
         self.start_turn()
 
@@ -478,7 +499,8 @@ class Room:
                 "order": g["order"],
                 "chooser": g.get("chooser"), "prompt": g.get("prompt"), "question": g.get("question"),
                 "category": {"name": cat, "emoji": DELUXE[cat]["emoji"]} if cat else None,
-                "hand": g["hands"].get(pid, []),
+                "hand": self.hand_of(pid),
+                "scenarioHand": bool(g.get("scenario_hands")),
                 "submitted": list(g.get("submissions", {}).keys()),
                 "skipped": list(g.get("skipped", ())),
                 "mine": g.get("submissions", {}).get(pid),

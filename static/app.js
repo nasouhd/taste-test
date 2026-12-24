@@ -409,7 +409,9 @@
     }
     return `
       <h3 style="margin:0 0 4px">Your hand — tap a card</h3>
-      ${g.passedFrom && g.passedFrom !== state.you
+      ${g.scenarioHand
+        ? `<p class="muted" style="margin:0 0 12px;font-weight:700">🎴 Special hand for this question. Your normal hand comes back next turn.</p>`
+        : g.passedFrom && g.passedFrom !== state.you
         ? `<p class="muted" style="margin:0 0 12px;font-weight:700">🔄 ${esc(nameOf(g.passedFrom))} passed you this hand.</p>`
         : `<div style="height:8px"></div>`}
       <div class="cards">${g.hand.map((c) => cardHTML(c, {

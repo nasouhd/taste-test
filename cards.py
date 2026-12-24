@@ -134,7 +134,7 @@ SCENARIOS = [
     {"q": "What would {name} pick as their last meal?", "cats": ["Foods"]},
     {"q": "What would {name} want delivered at 2 a.m.?", "cats": ["Foods"]},
     {"q": "What would {name} want on a perfect first date?", "cats": ["Activities", "Places", "Foods", "Entertainment"]},
-    {"q": "What would {name} want to do on their birthday?", "cats": ["Activities", "Foods", "Entertainment"]},
+    {"q": "What would {name} want to do on their birthday?", "cats": ["Activities", "Entertainment"]},
     {"q": "What would {name} do on a free Saturday?", "cats": ["Activities", "Entertainment"]},
     {"q": "What would {name} want at their wedding?", "cats": ["Activities", "Places", "Foods", "Entertainment"]},
     {"q": "What would {name} want as a pet?", "cats": ["Animals"]},
