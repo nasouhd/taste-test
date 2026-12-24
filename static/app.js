@@ -9,6 +9,7 @@
   // Local, per-turn UI state
   let ui = { key: null, selected: null, order: [] };
 
+  const sfx = (name, arg) => window.SFX && window.SFX.play(name, arg);
   // ---------- utils ----------
   function load() { try { return JSON.parse(sessionStorage.getItem("tt-creds")); } catch { return null; } }
   function lastRoom() { try { return JSON.parse(localStorage.getItem("tt-last")); } catch { return null; } }
@@ -34,7 +35,24 @@
     try {
       const v = await api("/api/action", { ...creds, type, ...extra });
       setState(v);
-    } catch (e) { toast(e.message); } finally { busy = false; }
+    } catch (e) { toast(e.message); sfx("bad"); } finally { busy = false; }
+  }
+
+  // Sounds for what changed since the last update.
+  function soundsFor(prev, v) {
+    if (!prev) return;
+    const g = v.game, pg = prev.game;
+    if (v.players.length > prev.players.length) sfx("join");
+    if (prev.phase !== v.phase) {
+      if (v.phase === "submit") sfx(g && g.chooser === v.you ? "ding" : "whoosh");
+      else if (v.phase === "rank") sfx(g && g.chooser === v.you ? "ding" : "whoosh");
+      else if (v.phase === "reveal") sfx("reveal");
+      else if (v.phase === "over") sfx("win");
+      return;
+    }
+    if (!g || !pg) return;
+    if (v.phase === "submit" && g.submitted.length > pg.submitted.length) sfx("pop");
+    if (v.phase === "rank" && g.chooser !== v.you && (g.draft || []).length > (pg.draft || []).length) sfx("card");
   }
 
   // Send the chooser's partial ranking so others can watch it fill in.
@@ -66,6 +84,7 @@
     pollTimer = setTimeout(poll, 1000);
   }
   function setState(v) {
+    soundsFor(state, v);
     state = v;
     const g = v.game;
     const key = g ? `${g.turn}-${v.phase === "submit" ? "s" : "r"}` : null;
@@ -511,11 +530,11 @@
       ui.selected = ui.selected === b.dataset.card ? null : b.dataset.card; renderGame();
     }));
     const play = app.querySelector("#play");
-    if (play) play.onclick = () => act("submit", { cardId: ui.selected });
+    if (play) play.onclick = () => { sfx("card"); act("submit", { cardId: ui.selected }); };
 
     app.querySelectorAll("[data-rank]").forEach((b) => (b.onclick = () => {
       const id = b.dataset.rank, i = ui.order.indexOf(id);
-      if (i >= 0) ui.order.splice(i, 1); else ui.order.push(id);
+      if (i >= 0) ui.order.splice(i, 1); else { ui.order.push(id); sfx("blip", ui.order.length * 2); }
       renderGame();
       sendDraft();
     }));

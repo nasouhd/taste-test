@@ -250,6 +250,21 @@ class TapRoom:
             self.say("Every letter is used! The wheel resets.", "info")
         self.set_turn(self.next_after(p["id"]))
 
+    def revive(self, pid):
+        """Host brings a knocked-out player back into the current round."""
+        target = self.player(pid)
+        if self.phase != "turn":
+            raise TapError("You can only revive players during a round.")
+        if not target or pid not in self.in_round:
+            raise TapError("That player isn't in this round.")
+        if pid in self.alive:
+            raise TapError("%s is still in." % target["name"])
+        if not self.online(target):
+            raise TapError("%s isn't connected right now." % target["name"])
+        self.alive.append(pid)          # turn order follows in_round, so they slot back into their seat
+        self.say("💚 The host revived %s!" % target["name"], "win")
+        self.bump()
+
     def challenge(self, p):
         last = self.last
         if self.phase != "turn" or not last or time.time() > last["until"]:
@@ -316,6 +331,10 @@ class TapRoom:
             self.submit(p, data.get("word"))
         elif t == "challenge":
             self.challenge(p)
+        elif t == "revive":
+            if not is_host:
+                raise TapError("Only the host can revive players.")
+            self.revive(data.get("target"))
         elif t == "skip":
             if not is_host or self.phase != "turn":
                 raise TapError("Only the host can skip a turn.")

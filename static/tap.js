@@ -9,6 +9,7 @@
   let endAt = 0, chalEndAt = 0;
   let draft = { seq: null, text: "", focus: false };
 
+  const sfx = (name, arg) => window.SFX && window.SFX.play(name, arg);
   // ---------- utils ----------
   function load() { try { return JSON.parse(sessionStorage.getItem("nt-creds")); } catch { return null; } }
   function save(c) { creds = c; try { c ? sessionStorage.setItem("nt-creds", JSON.stringify(c)) : sessionStorage.removeItem("nt-creds"); } catch {} }
@@ -37,7 +38,7 @@
       if (v.left) { save(null); state = null; renderHome(); return v; }
       setState(v);
       return v;
-    } catch (e) { toast(e.message); return null; } finally { busy = false; }
+    } catch (e) { toast(e.message); sfx("bad"); return null; } finally { busy = false; }
   }
 
   // ---------- polling ----------
@@ -64,6 +65,7 @@
       draft.text = input.value;
       draft.focus = document.activeElement === input;
     }
+    soundsFor(state, v);
     state = v;
     if (v.remaining != null) endAt = performance.now() + v.remaining * 1000;
     chalEndAt = v.last ? performance.now() + v.last.open * 1000 : 0;
@@ -71,8 +73,52 @@
     render();
   }
 
+  function turnFlash() {
+    const el = document.createElement("div");
+    el.className = "turn-flash";
+    el.innerHTML = "<span>YOUR TURN!</span>";
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 1400);
+    try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch {}
+  }
+  function nextUp() {
+    const order = state.inRound || [], i = order.indexOf(state.cur);
+    for (let k = 1; k <= order.length; k++) {
+      const id = order[(i + k) % order.length];
+      if (state.alive.includes(id) && id !== state.cur) return id;
+    }
+    return null;
+  }
+  function markTurn() {
+    const mine = !!state && state.phase === "turn" && state.cur === state.you;
+    document.body.classList.toggle("my-turn", mine);
+    document.title = mine ? "⏰ Your turn! · NasouTap" : "NasouTap";
+  }
+
+  function soundsFor(prev, v) {
+    if (!prev) return;
+    if (v.players.length > prev.players.length) sfx("join");
+    if (v.phase === "turn" && prev.phase !== "turn") {
+      sfx("go");
+      if (v.cur === v.you) setTimeout(() => { sfx("ding"); turnFlash(); }, 500);
+      return;
+    }
+    if ((v.phase === "roundover" || v.phase === "over") && prev.phase === "turn") {
+      sfx("buzz"); setTimeout(() => sfx("win"), 500); return;
+    }
+    if (v.phase !== "turn") return;
+    const knocked = prev.alive && v.alive.length < prev.alive.length;
+    if (knocked) sfx("buzz");
+    if (prev.alive && v.alive.length > prev.alive.length) sfx("great");
+    if (v.turnSeq !== prev.turnSeq) {
+      if (v.cur === v.you) setTimeout(() => { sfx("ding"); turnFlash(); }, knocked ? 450 : 0);
+      else if (!knocked) sfx("pop");
+    } else if (v.last && prev.last && v.last.count > prev.last.count) sfx("bad");
+  }
+
   // ---------- screens ----------
   function render() {
+    markTurn();
     if (!state) return renderHome();
     stopTick();
     if (state.phase === "lobby") return renderLobby();
@@ -81,6 +127,7 @@
 
   function renderHome() {
     stopTick();
+    document.body.classList.remove("my-turn");
     const urlCode = new URLSearchParams(location.search).get("room") || "";
     const last = lastRoom();
     app.innerHTML = `
@@ -215,7 +262,7 @@
         title="${used ? esc(used.word) : ch}">${ch}</button>`;
     }).join("");
     const live = state.phase === "turn";
-    return `<div class="wheel"><div class="ring"></div>${letters}
+    return `<div class="wheel ${myTurn ? "mine" : ""}"><div class="ring"></div>${letters}
       <div class="hub">
         ${live ? `<svg viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="46"/><circle class="bar" id="bar" cx="50" cy="50" r="46" stroke-dasharray="289" stroke-dashoffset="0"/></svg>` : ""}
         <div>${live ? `<div class="secs" id="secs">${state.settings.seconds}</div>
@@ -240,7 +287,8 @@
             </div>` : ""}
             <div class="panel"><h3 style="margin:0 0 8px">Players</h3><div class="roster">${roster.map((p) => `
               <div class="r ${state.alive.includes(p.id) ? "" : "out"} ${live && p.id === state.cur ? "cur" : ""}">${avatar(p)}
-                <span>${esc(p.name)}${p.id === state.you ? " (you)" : ""}</span><span class="w">${"★".repeat(p.wins) || ""}</span></div>`).join("")}
+                <span>${esc(p.name)}${p.id === state.you ? " (you)" : ""}</span><span class="w">${"★".repeat(p.wins) || ""}</span>
+                ${isHost && live && !state.alive.includes(p.id) && p.online ? `<button class="btn small revive" data-revive="${p.id}">💚 Revive</button>` : ""}</div>`).join("")}
             </div></div>
             ${usedEntries.length ? `<div class="panel"><h3 style="margin:0 0 8px">Said so far</h3>
               <div class="used-list">${usedEntries.map(([ch, u]) => `<span><b>${ch}</b>${esc(u.word)}</span>`).join("")}</div></div>` : ""}
@@ -279,7 +327,7 @@
         </form>
         <p class="turn-note mine">Your turn! Say one of: ${esc(state.category)}, starting with any open letter.</p>`;
     } else if (live) {
-      center = `<p class="turn-note">${amIn ? `${esc(nameOf(state.cur))} is thinking…` : `You're out this round. ${esc(nameOf(state.cur))} is up.`}</p>`;
+      center = `<p class="turn-note theirs">${amIn ? `It's <b>${esc(nameOf(state.cur))}</b>'s turn.${nextUp() === state.you ? " <b>You're next, get ready!</b>" : ""}` : `You're out this round. It's <b>${esc(nameOf(state.cur))}</b>'s turn.`}</p>`;
     } else if (champ) {
       center = `<div class="panel center" style="margin-top:16px"><h2>🎉 ${esc(winnerP.name)} wins the game!</h2>
         <p class="muted" style="font-weight:700;margin:6px 0 0">First to ${state.settings.target} round win${state.settings.target === 1 ? "" : "s"}.</p></div>`;
@@ -298,7 +346,7 @@
         <div class="topbar">${logo(26)}<span class="pill">Round ${state.round}</span>
           <span class="pill">First to ${state.settings.target}</span><span class="spacer"></span>
           <button class="btn ghost small" id="leave">Leave</button></div>
-        <div class="cat-banner"><div class="lbl2">Category</div><h2>${esc(state.category)}</h2></div>
+        <div class="cat-banner ${myTurn ? "mine" : ""}">${myTurn ? `<div class="yt">🔥 YOUR TURN 🔥</div>` : `<div class="lbl2">Category</div>`}<h2>${esc(state.category)}</h2></div>
         <div class="tap-grid">
           <div>
             ${wheelHTML(myTurn)}
@@ -347,12 +395,14 @@
   }
 
   function wireSide() {
+    app.querySelectorAll("[data-revive]").forEach((b) => (b.onclick = () => act("revive", { target: b.dataset.revive })));
     const ch = app.querySelector("#challenge");
     if (ch) ch.onclick = () => act("challenge");
     const skip = app.querySelector("#skip");
     if (skip) skip.onclick = () => confirm(`Skip ${nameOf(state.cur)}? They'll be out this round.`) && act("skip");
   }
 
+  let lastSec = null;
   function startTick() {
     stopTick();
     const total = state.settings.seconds;
@@ -360,6 +410,9 @@
       const left = Math.max(0, (endAt - performance.now()) / 1000);
       const secs = app.querySelector("#secs"), bar = app.querySelector("#bar");
       if (secs) { secs.textContent = Math.ceil(left); secs.classList.toggle("low", left <= 3); }
+      const whole = Math.ceil(left);
+      if (whole !== lastSec && whole > 0 && whole <= 3) sfx(state.cur === state.you ? "tickHigh" : "tick");
+      lastSec = whole;
       if (bar) { bar.setAttribute("stroke-dashoffset", String(289 * (1 - left / total))); bar.classList.toggle("low", left <= 3); }
       const chal = app.querySelector("#chal"), cb = app.querySelector("#challenge");
       const cl = Math.max(0, (chalEndAt - performance.now()) / 1000);

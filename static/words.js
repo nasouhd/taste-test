@@ -13,6 +13,7 @@
   let selWord = null;            // results: word whose path is highlighted
   let freshWord = null;
 
+  const sfx = (name, arg) => window.SFX && window.SFX.play(name, arg);
   // ---------- utils ----------
   function load() { try { return JSON.parse(sessionStorage.getItem("lh-creds")); } catch { return null; } }
   function save(c) { creds = c; try { c ? sessionStorage.setItem("lh-creds", JSON.stringify(c)) : sessionStorage.removeItem("lh-creds"); } catch {} }
@@ -40,7 +41,7 @@
       if (v.left) { save(null); state = null; renderHome(); return v; }
       setState(v);
       return v;
-    } catch (e) { toast(e.message); return null; } finally { busy = false; }
+    } catch (e) { toast(e.message); sfx("bad"); return null; } finally { busy = false; }
   }
 
   // ---------- board helpers ----------
@@ -94,6 +95,11 @@
   }
   function setState(v) {
     const prevPhase = state && state.phase;
+    if (state) {
+      if (v.players.length > state.players.length) sfx("join");
+      if (prevPhase !== v.phase && v.phase === "play") sfx("go");
+      if (prevPhase === "play" && v.phase === "results") { sfx("buzz"); setTimeout(() => sfx("win"), 600); }
+    }
     state = v;
     if (v.remaining != null) endAt = performance.now() + v.remaining * 1000;
     if (v.phase !== "results" || prevPhase !== "results") selWord = null;
@@ -329,10 +335,10 @@
     try {
       const v = await api("/api/w/action", { ...creds, type: "submit", word });
       const fb = v.feedback || {};
-      if (fb.ok) { freshWord = fb.word; flash(`${fb.word.toUpperCase()}  +${fb.points}`, true); }
-      else flash(fb.msg || "Hmm, try again.", false);
+      if (fb.ok) { freshWord = fb.word; flash(`${fb.word.toUpperCase()}  +${fb.points}`, true); sfx(fb.points >= 2 ? "great" : "good"); }
+      else { flash(fb.msg || "Hmm, try again.", false); sfx("bad"); }
       setState(v);
-    } catch (e) { flash(e.message, false); }
+    } catch (e) { flash(e.message, false); sfx("bad"); }
   }
 
   function tileAt(x, y) {
@@ -351,6 +357,7 @@
       if (path.length >= 2 && i === last) { submitWord(wordOf(path)); return; }   // tap the last letter again to submit
       if (path.length && adjacent(last, i) && !path.includes(i)) path.push(i);    // tap-to-extend
       else path = [i];
+      sfx("blip", path.length);
       dragging = true; moved = false;
       board.setPointerCapture(e.pointerId);
       drawPath();
@@ -360,8 +367,8 @@
       const i = tileAt(e.clientX, e.clientY);
       if (i == null) return;
       const last = path[path.length - 1];
-      if (i === path[path.length - 2]) { path.pop(); moved = true; drawPath(); }   // slide back to undo
-      else if (!path.includes(i) && adjacent(last, i)) { path.push(i); moved = true; drawPath(); }
+      if (i === path[path.length - 2]) { path.pop(); moved = true; drawPath(); sfx("blip", path.length); }   // slide back to undo
+      else if (!path.includes(i) && adjacent(last, i)) { path.push(i); moved = true; drawPath(); sfx("blip", path.length); }
     });
     const end = () => {
       if (!dragging) return;
@@ -391,7 +398,7 @@
     drawPath();
   }
 
-  let askedEnd = false;
+  let askedEnd = false, lastSec = null;
   function startTick() {
     stopTick();
     askedEnd = false;
@@ -401,6 +408,8 @@
       const left = Math.max(0, Math.ceil((endAt - performance.now()) / 1000));
       el.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
       el.classList.toggle("low", left <= 10);
+      if (left !== lastSec && left > 0 && left <= 10) sfx(left <= 3 ? "tickHigh" : "tick");
+      lastSec = left;
       if (left === 0 && !askedEnd) { askedEnd = true; poll(); }   // fetch results right away
     };
     tick();
