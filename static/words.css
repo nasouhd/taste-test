@@ -1,4 +1,4 @@
-/* Letter Hunt — builds on style.css */
+/* NasouWords — builds on style.css */
 .lh-logo span:nth-child(1) { color: var(--good); }
 .lh-logo span:nth-child(2) { color: var(--accent); }
 

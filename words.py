@@ -1,4 +1,4 @@
-"""Letter Hunt — a multiplayer word-grid game that runs alongside NasouNu.
+"""NasouWords — a multiplayer word-grid game that runs alongside NasouNu.
 
 Find words by chaining letters that touch (sideways, up/down or diagonally),
 using each tile once per word. Words come from the public-domain ENABLE list
