@@ -32,7 +32,7 @@ Use `PORT=9000 python3 server.py` to change the port. No installs needed (Python
 
 Edit `cards.py` to add your own cards.
 
-## NasouWords (word game)
+## Nasouggle (word game)
 A second game on the same server, at `/words` (linked from the NasouNu home screen).
 Everyone gets the same 4×4 or 5×5 board of letters. Drag across touching letters (including diagonals), tap them one by one, or type, to find words before the timer runs out. When time is up, words found by more than one player are crossed out (the host can switch this off). The results screen shows every player's words, the words nobody found, and where each word sits on the board.
 

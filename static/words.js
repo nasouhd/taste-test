@@ -24,7 +24,7 @@
   function toast(msg) { toastEl.textContent = msg; toastEl.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove("show"), 2600); }
   const colorOf = (pid) => { const i = state ? state.players.findIndex((p) => p.id === pid) : 0; return COLORS[(i < 0 ? 0 : i) % COLORS.length]; };
   const avatar = (p) => `<span class="avatar" style="background:${colorOf(p.id)}">${esc(p.name[0].toUpperCase())}</span>`;
-  const logo = (size) => `<div class="logo lh-logo" style="font-size:${size}px"><span>Nasou</span><span>Words</span></div>`;
+  const logo = (size) => `<div class="logo lh-logo" style="font-size:${size}px"><span>Nasou</span><span>ggle</span></div>`;
 
   async function api(p, body) {
     const r = await fetch(p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -240,7 +240,7 @@
   // Opens the phone's share sheet (Messages, WhatsApp, …) where supported; otherwise copies the link.
   async function shareInvite(link) {
     if (navigator.share) {
-      try { await navigator.share({ title: "NasouWords", text: "Join my NasouWords game! Room code: " + state.code, url: link }); return; }
+      try { await navigator.share({ title: "Nasouggle", text: "Join my Nasouggle game! Room code: " + state.code, url: link }); return; }
       catch (e) { if (e && e.name === "AbortError") return; }
     }
     try { await navigator.clipboard.writeText(link); toast("Invite link copied!"); }
