@@ -60,3 +60,5 @@ button.wchip.sel .p { color: #fff; }
 .trail polyline { fill: none; stroke: var(--warn); stroke-width: 10; stroke-linecap: round; stroke-linejoin: round; opacity: .75; }
 .lboard .tile { z-index: 1; transition: transform .06s, background .06s, border-color .06s; }
 .lboard .tile b, .lboard .tile .step { position: relative; z-index: 3; pointer-events: none; }
+.mode-seg { width: min(100%, 300px); margin: 0 auto 6px; }
+.mode-seg button { padding: 7px 10px; font-size: 14px; }

@@ -10,7 +10,9 @@
   let playKey = null;            // which round's play screen is on screen
   let path = [];                 // tile indexes being traced
   let dragging = false, moved = false;
-  let selWord = null;            // results: word whose path is highlighted
+  let selWord = null;
+  let inputMode = "swipe";       // "swipe" or "tap": how this player builds words
+  try { if (localStorage.getItem("lh-mode") === "tap") inputMode = "tap"; } catch {}            // results: word whose path is highlighted
   let freshWord = null;
 
   const music = (t) => window.SFX && window.SFX.music && window.SFX.music(t);
@@ -149,7 +151,7 @@
         <details class="panel how">
           <summary class="display" style="cursor:pointer;font-size:18px">How to play</summary>
           <div style="margin-top:12px">
-            <p>Everyone gets the same board of letters. Make words by <b>dragging across letters that touch</b> (sideways, up and down, or diagonally), or tap them one at a time, or just type. Each tile can be used once per word.</p>
+            <p>Everyone gets the same board of letters. Make words from letters that touch (sideways, up and down, or diagonally). Pick your style with the switch above the board: <b>Swipe</b> across the letters, or <b>Tap</b> them one at a time. You can always type a word too. Each tile can be used once per word.</p>
             <p>Words need at least 3 letters (4 on the big board). When time runs out, any word that more than one player found is <b>crossed out</b>, so hunt for the ones nobody else will see!</p>
             <h3>Points</h3>
             <p>3–4 letters: 1 · 5 letters: 2 · 6 letters: 3 · 7 letters: 5 · 8+ letters: 11</p>
@@ -281,6 +283,10 @@
           <span class="spacer"></span><div class="timer" id="timer">0:00</div></div>
         <div class="play-grid">
           <div>
+            <div class="seg mode-seg" id="modeSeg">
+              <button data-mode="swipe" class="${inputMode === "swipe" ? "on" : ""}">👆 Swipe</button>
+              <button data-mode="tap" class="${inputMode === "tap" ? "on" : ""}">🔤 Tap letters</button>
+            </div>
             <div class="preview" id="preview"></div>
             <div class="flash" id="flash"></div>
             ${boardHTML()}
@@ -288,9 +294,9 @@
               <input class="field" id="typed" placeholder="…or type a word" autocapitalize="off" autocorrect="off" spellcheck="false">
               <button class="btn" type="submit" style="background:var(--good)">Enter</button>
             </form>
-            <div class="actions" style="margin-top:12px">
+            <div class="actions" id="tapActions" style="margin-top:12px;${inputMode === "tap" ? "" : "display:none"}">
               <button class="btn ghost small" id="clear">Clear</button>
-              <button class="btn small" id="send" style="background:var(--good)">Submit traced word</button>
+              <button class="btn small" id="send" style="background:var(--good)">Submit word</button>
             </div>
           </div>
           <div class="stack side">
@@ -327,7 +333,8 @@
     });
     drawTrail();
     const pv = app.querySelector("#preview");
-    if (pv) pv.innerHTML = path.length ? esc(wordOf(path)) : `<span class="ghost-word">Drag across touching letters</span>`;
+    if (pv) pv.innerHTML = path.length ? esc(wordOf(path)) : `<span class="ghost-word">${inputMode === "tap"
+      ? "Tap touching letters, then tap the last one again" : "Swipe across touching letters"}</span>`;
   }
 
   let flashT;
@@ -399,11 +406,23 @@
       geo = measure();
       const i = tileNear(e.clientX, e.clientY, geo.w * 0.75);   // starting a swipe is forgiving
       if (i == null) return;
+      if (inputMode === "tap") {
+        // Tap mode: one letter per tap. Tap the last letter again to submit, the
+        // one before it to undo, or a letter that doesn't touch to start over.
+        const last = path[path.length - 1];
+        if (path.length >= 2 && i === last) { submitWord(wordOf(path)); return; }
+        if (path.length === 1 && i === last) path = [];
+        else if (i === path[path.length - 2]) path.pop();
+        else if (path.length && adjacent(last, i) && !path.includes(i)) path.push(i);
+        else path = [i];
+        sfx("blip", path.length);
+        geo = null;
+        drawPath();
+        return;
+      }
+      // Swipe mode: every touch starts a fresh word; lifting your finger submits it.
       finger = lastPt = { x: e.clientX, y: e.clientY };
-      const last = path[path.length - 1];
-      if (path.length >= 2 && i === last) { submitWord(wordOf(path)); return; }   // tap the last letter again to submit
-      if (path.length && adjacent(last, i) && !path.includes(i)) path.push(i);    // tap-to-extend
-      else path = [i];
+      path = [i];
       sfx("blip", path.length);
       dragging = true; moved = false;
       board.setPointerCapture(e.pointerId);
@@ -428,7 +447,7 @@
       if (!dragging) return;
       dragging = false; finger = null; geo = null;   // re-measure next time (layout may change)
       if (moved && path.length >= 2) submitWord(wordOf(path));
-      else drawTrail();
+      else { path = []; drawPath(); }   // a tap in swipe mode doesn't build a word
     };
     board.addEventListener("pointerup", end);
     board.addEventListener("pointercancel", end);
@@ -446,6 +465,13 @@
       submitWord(w);
     };
     app.querySelector("#clear").onclick = () => { path = []; drawPath(); };
+    app.querySelectorAll("#modeSeg [data-mode]").forEach((b) => (b.onclick = () => {
+      inputMode = b.dataset.mode;
+      try { localStorage.setItem("lh-mode", inputMode); } catch {}
+      app.querySelectorAll("#modeSeg [data-mode]").forEach((x) => x.classList.toggle("on", x === b));
+      app.querySelector("#tapActions").style.display = inputMode === "tap" ? "" : "none";
+      path = []; drawPath();
+    }));
     app.querySelector("#send").onclick = () => path.length && submitWord(wordOf(path));
     app.querySelector("#leave").onclick = leave;
     const endnow = app.querySelector("#endnow");
