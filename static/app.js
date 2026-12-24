@@ -120,6 +120,10 @@
             <p>Everyone takes a turn as Chooser once per round. Play 1 or 2 rounds — most points wins. The room leaderboard keeps track of wins and points across every game you play together.</p>
           </div>
         </details>
+        <a class="panel row" href="/words" style="text-decoration:none;color:inherit;flex-wrap:nowrap">
+          <span style="font-size:34px">🔤</span>
+          <span><b class="display" style="font-size:18px">Letter Hunt</b><br><span class="muted" style="font-weight:700">Our word game: chain touching letters to find words before time runs out.</span></span>
+          <span class="spacer"></span><b style="color:var(--good)">Play →</b></a>
       </div></div>`;
     const nm = app.querySelector("#nm");
     nm.value = localStorage.getItem("tt-name") || "";
@@ -194,7 +198,7 @@
           <div class="muted" style="font-weight:800">ROOM CODE</div>
           <div class="room-code">${state.code}</div>
           <div class="row" style="justify-content:center;margin-top:12px">
-            <button class="btn ghost small" id="copy">Copy invite link</button>
+            <button class="btn ghost small" id="copy">📤 Share invite link</button>
           </div>
         </div>
         <div class="lobby-grid">
@@ -257,9 +261,7 @@
       cats[Number(b.dataset.catRound)] = b.dataset.v;
       act("settings", { settings: { cats } });
     }));
-    app.querySelector("#copy").onclick = () => {
-      navigator.clipboard?.writeText(link).then(() => toast("Invite link copied!"), () => toast(link));
-    };
+    app.querySelector("#copy").onclick = () => shareInvite(link);
     app.querySelector("#leave").onclick = leave;
     app.querySelectorAll("[data-kick]").forEach((b) => (b.onclick = () => act("kick", { target: b.dataset.kick })));
     if (isHost) {
@@ -271,6 +273,16 @@
       app.querySelector("#start").onclick = () => act("start");
       app.querySelector("#addbot").onclick = () => act("addBot");
     }
+  }
+
+  // Opens the phone's share sheet (Messages, WhatsApp, …) where supported; otherwise copies the link.
+  async function shareInvite(link) {
+    if (navigator.share) {
+      try { await navigator.share({ title: "NasouNu", text: "Join my NasouNu game! Room code: " + state.code, url: link }); return; }
+      catch (e) { if (e && e.name === "AbortError") return; }
+    }
+    try { await navigator.clipboard.writeText(link); toast("Invite link copied!"); }
+    catch { prompt("Copy this invite link:", link); }
   }
 
   async function leave() {
