@@ -350,10 +350,16 @@
   }
 
   // Flash the letters that were used: green for a good word, red for a miss.
+  let flashTilesT;
+  function clearTileFlash() {
+    app.querySelectorAll(".tile.flash-good, .tile.flash-bad").forEach((el) => el.classList.remove("flash-good", "flash-bad"));
+  }
   function flashTiles(idx, good) {
+    clearTileFlash();
     const els = idx.map((i) => app.querySelector(`.tile[data-i="${i}"]`)).filter(Boolean);
     els.forEach((el) => { el.classList.remove("flash-good", "flash-bad"); void el.offsetWidth; el.classList.add(good ? "flash-good" : "flash-bad"); });
-    setTimeout(() => els.forEach((el) => el.classList.remove("flash-good", "flash-bad")), 650);
+    clearTimeout(flashTilesT);
+    flashTilesT = setTimeout(clearTileFlash, 280);
   }
 
   async function submitWord(word, idx) {
@@ -416,6 +422,7 @@
     const board = app.querySelector("#board");
     board.addEventListener("pointerdown", (e) => {
       e.preventDefault();
+      clearTileFlash();   // never let the last word's flash get in the way of the next one
       geo = measure();
       const i = tileNear(e.clientX, e.clientY, geo.w * 0.75);   // starting a swipe is forgiving
       if (i == null) return;
