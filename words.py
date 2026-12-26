@@ -139,7 +139,8 @@ class WordRoom:
         self.code = new_code()
         self.players = []
         self.host_id = None
-        self.settings = {"size": 4, "minutes": 1.5, "cancel": True}
+        self.settings = {"size": 4, "minutes": 1.5, "cancel": True, "rounds": 3}
+        self.game_over = False
         self.phase = "lobby"          # lobby | play | results
         self.round = 0
         self.grid = []
@@ -202,6 +203,12 @@ class WordRoom:
         if self.phase == "play" and now >= self.ends_at:
             self.finish_round()
 
+    def new_game(self):
+        for p in self.players:
+            p["total"] = 0
+        self.round = 0
+        self.game_over = False
+
     def start_round(self):
         self.size = self.settings["size"]
         self.grid, self.all_words = make_board(self.size)
@@ -248,7 +255,12 @@ class WordRoom:
             p["total"] += score
             rows.append({"pid": p["id"], "name": p["name"], "score": score, "total": p["total"], "words": words})
         rows.sort(key=lambda r: (-r["score"], r["name"]))
+        final = self.round >= self.settings["rounds"]
+        self.game_over = final
+        best = max((p["total"] for p in self.players), default=0)
         self.results = {
+            "final": final,
+            "gameWinners": [p["name"] for p in self.players if final and p["total"] == best and best > 0],
             "rows": rows,
             "cancel": cancel,
             "possible": len(self.all_words),
@@ -261,7 +273,7 @@ class WordRoom:
         me = self.player(pid)
         v = {
             "code": self.code, "you": pid, "hostId": self.host_id, "phase": self.phase,
-            "settings": self.settings, "version": self.version, "round": self.round,
+            "settings": self.settings, "version": self.version, "round": self.round, "gameOver": self.game_over,
             "players": [{"id": p["id"], "name": p["name"], "total": p["total"], "online": self.online(p),
                          "count": len(p["words"])} for p in self.players],
         }
@@ -289,10 +301,14 @@ class WordRoom:
                 self.settings["minutes"] = s["minutes"]
             if s.get("cancel") in (True, False):
                 self.settings["cancel"] = s["cancel"]
+            if s.get("rounds") in (3, 4, 5):
+                self.settings["rounds"] = s["rounds"]
             self.bump()
         elif t == "start":
             if not is_host or self.phase == "play":
                 raise WordError("Only the host can start a round.")
+            if self.game_over or self.round == 0 or self.round >= self.settings["rounds"]:
+                self.new_game()
             self.start_round()
         elif t == "submit":
             return self.submit(p, data.get("word"))
@@ -308,9 +324,7 @@ class WordRoom:
         elif t == "resetScores":
             if not is_host or self.phase == "play":
                 raise WordError("Only the host can reset scores between rounds.")
-            for pl in self.players:
-                pl["total"] = 0
-            self.round = 0
+            self.new_game()
             self.bump()
         elif t == "kick":
             if not is_host or self.phase == "play":

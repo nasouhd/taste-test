@@ -38,6 +38,8 @@ Everyone gets the same 4×4 or 5×5 board of letters. Drag across touching lette
 
 - **Points** – 3–4 letters: 1, 5: 2, 6: 3, 7: 5, 8+: 11. The 5×5 board needs 4+ letter words.
 - **Dictionary** – `words.txt` is the public-domain ENABLE word list (3–16 letters, about 170,000 words).
+- **Rounds** – The host picks 3, 4 or 5 rounds. Points add up across rounds and the final screen crowns the winner.
+- Letters flash green for a good word and red for a miss.
 - Works solo or with up to 12 players. Players can join or rejoin between rounds.
 
 ## NasouTap (category game)

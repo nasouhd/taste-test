@@ -195,6 +195,8 @@
     return `
       <div><label class="lbl">Board</label>${seg("size", s.size, [[4, "4 × 4"], [5, "5 × 5"]], !isHost)}
         <div class="hint">${s.size === 5 ? "Bigger board, more words. Words need 4+ letters." : "Classic size. Words need 3+ letters."}</div></div>
+      <div><label class="lbl">Rounds</label>${seg("rounds", s.rounds, [[3, "3 rounds"], [4, "4 rounds"], [5, "5 rounds"]], !isHost)}
+        <div class="hint">Points add up across rounds. Most points after the last round wins.</div></div>
       <div><label class="lbl">Timer</label>${seg("minutes", s.minutes, [[1, "1 min"], [1.5, "1½ min"], [2, "2 min"], [3, "3 min"]], !isHost)}</div>
       <div><label class="lbl">Shared words</label>${seg("cancel", s.cancel, [[true, "Cross out"], [false, "Everyone scores"]], !isHost)}
         <div class="hint">${s.cancel ? "Words more than one player found score nothing." : "Every word you find scores, even if others found it too."}</div></div>`;
@@ -208,6 +210,8 @@
       act("settings", { settings: { [key]: val } });
     }));
   }
+
+  const midGame = () => state.round > 0 && !state.gameOver && state.round < state.settings.rounds;
 
   function renderLobby() {
     const isHost = state.hostId === state.you;
@@ -236,7 +240,7 @@
           <div class="panel stack">
             <h2>Settings ${isHost ? "" : '<span class="muted" style="font-size:15px">(host picks)</span>'}</h2>
             ${settingsHTML(isHost)}
-            ${isHost ? `<button class="btn block" id="start" style="background:var(--good)">Start round</button>
+            ${isHost ? `<button class="btn block" id="start" style="background:var(--good)">${midGame() ? `Start round ${state.round + 1} of ${state.settings.rounds}` : "Start game"}</button>
               ${state.round ? `<button class="btn ghost small" id="reset">Reset scores</button>` : ""}`
               : `<p class="muted center" style="font-weight:700">Waiting for the host to start…</p>`}
           </div>
@@ -279,7 +283,7 @@
     const isHost = state.hostId === state.you;
     app.innerHTML = `
       <div class="wrap">
-        <div class="topbar">${logo(26)}<span class="pill">Round ${state.round}</span><span class="pill">${state.size} × ${state.size}</span>
+        <div class="topbar">${logo(26)}<span class="pill">Round ${state.round} of ${state.settings.rounds}</span><span class="pill">${state.size} × ${state.size}</span>
           <span class="spacer"></span><div class="timer" id="timer">0:00</div></div>
         <div class="play-grid">
           <div>
@@ -345,16 +349,25 @@
     clearTimeout(flashT); flashT = setTimeout(() => (el.style.opacity = 0), 1600);
   }
 
-  async function submitWord(word) {
+  // Flash the letters that were used: green for a good word, red for a miss.
+  function flashTiles(idx, good) {
+    const els = idx.map((i) => app.querySelector(`.tile[data-i="${i}"]`)).filter(Boolean);
+    els.forEach((el) => { el.classList.remove("flash-good", "flash-bad"); void el.offsetWidth; el.classList.add(good ? "flash-good" : "flash-bad"); });
+    setTimeout(() => els.forEach((el) => el.classList.remove("flash-good", "flash-bad")), 650);
+  }
+
+  async function submitWord(word, idx) {
+    if (!idx) idx = word ? (findPath(word.toLowerCase().replace(/[^a-z]/g, "")) || []) : [];
     path = []; drawPath();
     if (!word) return;
     try {
       const v = await api("/api/w/action", { ...creds, type: "submit", word });
       const fb = v.feedback || {};
+      setState(v);
       if (fb.ok) { freshWord = fb.word; flash(`${fb.word.toUpperCase()}  +${fb.points}`, true); sfx(fb.points >= 2 ? "great" : "good"); }
       else { flash(fb.msg || "Hmm, try again.", false); sfx("bad"); }
-      setState(v);
-    } catch (e) { flash(e.message, false); sfx("bad"); }
+      flashTiles(idx, !!fb.ok);
+    } catch (e) { flash(e.message, false); sfx("bad"); flashTiles(idx, false); }
   }
 
   // ---- Swipe geometry ----
@@ -410,7 +423,7 @@
         // Tap mode: one letter per tap. Tap the last letter again to submit, the
         // one before it to undo, or a letter that doesn't touch to start over.
         const last = path[path.length - 1];
-        if (path.length >= 2 && i === last) { submitWord(wordOf(path)); return; }
+        if (path.length >= 2 && i === last) { submitWord(wordOf(path), path.slice()); return; }
         if (path.length === 1 && i === last) path = [];
         else if (i === path[path.length - 2]) path.pop();
         else if (path.length && adjacent(last, i) && !path.includes(i)) path.push(i);
@@ -446,7 +459,7 @@
     const end = () => {
       if (!dragging) return;
       dragging = false; finger = null; geo = null;   // re-measure next time (layout may change)
-      if (moved && path.length >= 2) submitWord(wordOf(path));
+      if (moved && path.length >= 2) submitWord(wordOf(path), path.slice());
       else { path = []; drawPath(); }   // a tap in swipe mode doesn't build a word
     };
     board.addEventListener("pointerup", end);
@@ -472,7 +485,7 @@
       app.querySelector("#tapActions").style.display = inputMode === "tap" ? "" : "none";
       path = []; drawPath();
     }));
-    app.querySelector("#send").onclick = () => path.length && submitWord(wordOf(path));
+    app.querySelector("#send").onclick = () => path.length && submitWord(wordOf(path), path.slice());
     app.querySelector("#leave").onclick = leave;
     const endnow = app.querySelector("#endnow");
     if (endnow) endnow.onclick = () => confirm("End the round for everyone now?") && act("endNow");
@@ -507,10 +520,13 @@
     const totals = [...state.players].sort((a, b) => b.total - a.total);
     app.innerHTML = `
       <div class="wrap">
-        <div class="topbar">${logo(26)}<span class="pill">Round ${state.round} results</span><span class="spacer"></span>
+        <div class="topbar">${logo(26)}<span class="pill">${R.final ? "Final results" : `Round ${state.round} of ${state.settings.rounds}`}</span><span class="spacer"></span>
           <button class="btn ghost small" id="leave">Leave</button></div>
         <div class="center" style="margin-bottom:16px">
-          <h2 style="font-size:clamp(26px,6vw,40px)">${top && top.score > 0 ? `🏆 ${esc(top.name)} wins the round with ${top.score} points!` : "Time's up!"}</h2>
+          ${R.final ? `<div style="font-size:56px;line-height:1">🏆</div>
+          <h2 style="font-size:clamp(30px,7vw,48px)">${R.gameWinners.length ? `${R.gameWinners.map(esc).join(" & ")} ${R.gameWinners.length > 1 ? "tie for the win" : "wins the game"}!` : "Game over!"}</h2>
+          <p class="muted" style="font-weight:700;margin:6px 0 0">${totals[0] ? `${totals[0].total} points after ${state.settings.rounds} rounds.` : ""} ${top && top.score > 0 ? `${esc(top.name)} took the last round with ${top.score}.` : ""}</p>`
+          : `<h2 style="font-size:clamp(26px,6vw,40px)">${top && top.score > 0 ? `${esc(top.name)} wins round ${state.round} with ${top.score} points!` : "Time's up!"}</h2>`}
           <p class="muted" style="font-weight:700;margin:6px 0 0">Together you found ${R.foundByAnyone} of ${R.possible} possible words.</p>
         </div>
         <div class="res-grid">
@@ -518,11 +534,11 @@
             <div class="panel">${boardHTML(hl, "small")}
               <p class="hint center" style="margin-bottom:0">${selWord ? `Showing <b>${esc(selWord)}</b>` : "Tap any word to see where it was."}</p></div>
             <div class="panel">
-              <h3 style="margin:0 0 6px">Total scores</h3>
+              <h3 style="margin:0 0 6px">${R.final ? "Final scores" : `Scores after round ${state.round} of ${state.settings.rounds}`}</h3>
               <table class="board"><tbody>${totals.map((p, i) => `<tr><td>${i === 0 ? "👑" : i + 1}</td><td>${avatar(p)} <b>${esc(p.name)}</b></td><td><b>${p.total}</b></td></tr>`).join("")}</tbody></table>
             </div>
             ${isHost ? `<div class="panel stack">
-                <button class="btn block" id="again" style="background:var(--good)">Next round →</button>
+                <button class="btn block" id="again" style="background:var(--good)">${R.final ? "New game" : `Next round (${state.round + 1} of ${state.settings.rounds}) →`}</button>
                 <button class="btn ghost small block" id="lobby">Change settings</button></div>`
               : `<p class="muted center" style="font-weight:700">Waiting for the host to start the next round…</p>`}
           </div>

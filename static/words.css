@@ -62,3 +62,9 @@ button.wchip.sel .p { color: #fff; }
 .lboard .tile b, .lboard .tile .step { position: relative; z-index: 3; pointer-events: none; }
 .mode-seg { width: min(100%, 300px); margin: 0 auto 6px; }
 .mode-seg button { padding: 7px 10px; font-size: 14px; }
+
+/* Result flash on the letters you used */
+.lboard .tile.flash-good { background: var(--good); border-color: var(--good); color: #fff; animation: tilegood .55s ease-out; }
+.lboard .tile.flash-bad { background: var(--brand); border-color: var(--brand); color: #fff; animation: tilebad .45s ease-in-out; }
+@keyframes tilegood { 0% { transform: scale(1); } 35% { transform: scale(1.1); } 100% { transform: scale(1); } }
+@keyframes tilebad { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-6px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(4px); } }
